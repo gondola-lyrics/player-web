@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@gondola-lyrics/kit": "0.7.0",
-    "@gondola-lyrics/model": "2.0.0",
+    "@gondola-lyrics/model": "2.1.0",
     "naive-ui": "2.45.3",
     "vue": "3.5.45"
   },

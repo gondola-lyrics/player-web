@@ -58,13 +58,13 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@gondola-lyrics/model": "^2.0.0"
+    "@gondola-lyrics/model": "^2.1.0"
   },
   "dependencies": {
     "semver": "7.7.4"
   },
   "devDependencies": {
-    "@gondola-lyrics/model": "2.0.0",
+    "@gondola-lyrics/model": "2.1.0",
     "@types/node": "26.4.1",
     "@types/semver": "7.7.1",
     "prettier": "3.9.6",
