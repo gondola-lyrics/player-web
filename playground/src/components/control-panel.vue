@@ -73,7 +73,6 @@ const tabProps = (name: PanelTab) => {
       role="tablist"
       :aria-label="i18n.t('app.panel')"
       justify-content="space-evenly"
-      pane-wrapper-class="panel-body"
       pane-class="panel-content"
       pane-style="padding: 18px 18px 24px"
       @update:value="tab = $event"

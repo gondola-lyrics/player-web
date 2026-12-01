@@ -196,10 +196,11 @@ export class ListMode implements RenderMode {
     this.updateAlignment(list.layout.align)
     this.updateLineState(activeIndexes, currentIndexes)
     this.updateLayout(changes, list, follow)
+    this.timeline.sync()
   }
 
   updateTime(lyricTime: number): number {
-    return this.timeline.updateTime(lyricTime)
+    return this.timeline.updateTime(lyricTime, this.context.player.currentPlaying)
   }
 
   dispose() {

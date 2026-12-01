@@ -7,8 +7,9 @@ export interface TimeCue {
   readonly range: TimeRange
   /**
    * Samples at the given lyric time and returns true while frame updates are needed between boundaries.
+   * Native animations use the playback state to run or pause and return false.
    */
-  update: (lyricTime: number) => boolean
+  update: (lyricTime: number, playing: boolean) => boolean
 }
 
 export class RenderTimeline {
@@ -37,10 +38,19 @@ export class RenderTimeline {
   }
 
   /**
+   * Resamples cues after state changes, including native animations between boundaries.
+   */
+  sync() {
+    for (const { cue } of this.boundaries) {
+      this.updating.add(cue)
+    }
+  }
+
+  /**
    * Repaints crossed boundaries in either direction and returns the next lyric timestamp in milliseconds.
    * Returning `lyricTime` requests a frame during playback, while `Infinity` leaves the timeline idle.
    */
-  updateTime(lyricTime: number): number {
+  updateTime(lyricTime: number, playing: boolean): number {
     while (this.cursor > 0 && this.boundaries[this.cursor - 1]!.at > lyricTime) {
       this.cursor--
       this.updating.add(this.boundaries[this.cursor]!.cue)
@@ -52,7 +62,7 @@ export class RenderTimeline {
     }
 
     for (const cue of this.updating) {
-      if (!cue.update(lyricTime)) {
+      if (!cue.update(lyricTime, playing)) {
         this.updating.delete(cue)
       }
     }

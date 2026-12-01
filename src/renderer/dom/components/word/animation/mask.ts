@@ -116,14 +116,14 @@ const mergeRowRects = (rects: readonly WordRect[]): WordRect[] => {
   return rows
 }
 
-const buildMaskLayers = (rows: readonly WordRect[], width: number, height: number): MaskLayer[] => {
+const buildMaskLayers = (rows: readonly WordRect[], width: number, height: number, padding: number): MaskLayer[] => {
   const leading = Math.max(0, rows[0]!.left)
   const trailing = Math.max(0, width - Math.max(...rows.map((row) => row.right)))
   let top = 0
 
   return rows.map((row, index) => {
     const next = rows[index + 1]
-    const bottom = next ? (row.bottom + next.top) / 2 : height
+    const bottom = next ? (row.bottom + next.top) / 2 + padding : height + 2 * padding
     const left = Math.max(0, row.left - leading)
     const layer = { width: row.right - row.left + leading + trailing, left, top, height: bottom - top }
     top = bottom
@@ -144,7 +144,8 @@ const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
     return single
   }
 
-  const layers = buildMaskLayers(rows, width, height)
+  const padding = (wipe.clientHeight - height) / 2
+  const layers = buildMaskLayers(rows, width, height, padding)
   // Treat wrapped rows as one sweep so the highlight continues across line breaks.
   const virtualWidth = layers.reduce((sum, layer) => sum + layer.width, 0)
   return { width: virtualWidth, feather: (height / layers.length) * 0.5, layers }

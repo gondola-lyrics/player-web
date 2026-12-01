@@ -69,6 +69,8 @@ export const ZH: Record<MessageKey, string> = {
   'settings.unitWord': '逐词',
   'settings.word.mask': '逐词扫亮',
   'settings.word.float': '词段上浮',
+  'settings.word.floatFrom': '起始位移（px）',
+  'settings.word.floatTo': '结束位移（px）',
   'settings.word.emphasis': '演唱强调',
   'settings.gap': '行间距（px）',
   'settings.align': '对齐',

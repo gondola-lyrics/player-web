@@ -25,6 +25,15 @@ const font = computed(() => {
   }
 })
 const wordEffects = ['mask', 'float', 'emphasis'] as const
+const float = computed(() => {
+  const overrides = list.value.content.word?.float
+  const common = commonContent.value.word.float
+  return {
+    enabled: overrides?.enabled ?? common.enabled,
+    from: overrides?.from ?? common.from,
+    to: overrides?.to ?? common.to,
+  }
+})
 const listConfig = computed(() => props.player.renderer.config.scope('modes.list'))
 const contentConfig = computed(() => listConfig.value.scope('content'))
 const scrollConfig = computed(() => listConfig.value.scope('scroll'))
@@ -123,6 +132,12 @@ const updateWordEffect = (effect: (typeof wordEffects)[number], enabled: boolean
   contentConfig.value.merge(`word.${effect}.enabled`, enabled)
 }
 
+const updateFloatOffset = (field: 'from' | 'to', value: number | null) => {
+  if (isFiniteNumber(value)) {
+    contentConfig.value.merge(`word.float.${field}`, value)
+  }
+}
+
 const updateGap = (value: number | null) => {
   if (isFiniteNumber(value)) {
     listConfig.value.merge('layout.gap', value)
@@ -218,6 +233,14 @@ const updateResumeDelay = (value: number | null) => {
               @update:value="updateWordEffect(effect, $event)"
             />
           </NFormItem>
+          <div v-if="float.enabled" class="field-pair">
+            <NFormItem :label="i18n.t('settings.word.floatFrom')">
+              <NInputNumber :value="float.from" :aria-label="i18n.t('settings.word.floatFrom')" @update:value="updateFloatOffset('from', $event)" />
+            </NFormItem>
+            <NFormItem :label="i18n.t('settings.word.floatTo')">
+              <NInputNumber :value="float.to" :aria-label="i18n.t('settings.word.floatTo')" @update:value="updateFloatOffset('to', $event)" />
+            </NFormItem>
+          </div>
         </template>
         <div class="field-pair">
           <NFormItem :label="i18n.t('settings.gap')">

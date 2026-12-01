@@ -4,6 +4,7 @@ import type { WordEffects } from './config'
 
 import { buildClassName, buildRootVariableKey } from '@root/renderer/dom/css'
 
+import { FloatAnimation } from './animation/float'
 import { WordMotion } from './animation/motion'
 
 const EMPHASIZE_PADDING_HORIZONTAL = buildRootVariableKey('emphasize-padding-horizontal')
@@ -19,6 +20,7 @@ export class WordElement {
    * Text layer containing the full segment or individual graphemes for emphasis.
    */
   readonly word: HTMLSpanElement
+  readonly float?: FloatAnimation
   readonly motion?: WordMotion
 
   constructor(document: Document, source: EnrichedWord, block: TimeRange | undefined, background: boolean, effects: WordEffects) {
@@ -56,12 +58,20 @@ export class WordElement {
     this.wipe.appendChild(this.word)
     this.element.appendChild(this.wipe)
 
-    if (source.time && (effects.float || chars.length > 0)) {
-      this.motion = new WordMotion(this.word, chars, source.time, block, background, effects.float)
+    if (source.time && effects.float.enabled) {
+      this.float = new FloatAnimation(this.word, source.time, block, effects.float)
+      const padding = Math.max(Math.abs(this.float.from), Math.abs(this.float.to))
+      // Extend the stationary mask to cover both offsets without changing the line's footprint.
+      this.wipe.style.paddingBlock = `${padding}px`
+      this.wipe.style.marginBlock = `${-padding}px`
+    }
+    if (source.time && chars.length > 0) {
+      this.motion = new WordMotion(chars, source.time, block, background)
     }
   }
 
   dispose() {
+    this.float?.dispose()
     this.motion?.dispose()
   }
 }

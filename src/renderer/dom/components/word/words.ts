@@ -37,7 +37,7 @@ export class TimedWords {
         masked.push({ wipe: element.wipe, word: element.word, range: word.time })
       }
 
-      this.cues.push(...(element.motion?.cues ?? []))
+      this.cues.push(...(element.float?.cues ?? []), ...(element.motion?.cues ?? []))
       fragment.appendChild(element.element)
     }
 

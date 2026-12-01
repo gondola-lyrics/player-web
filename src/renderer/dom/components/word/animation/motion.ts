@@ -27,18 +27,14 @@ export class WordMotion {
   private readonly emphasisEnd: number
   private readonly start: number
   private readonly blockEnd: number
-  private float?: Animation
-  private raised = false
   private readonly emphasis: Animation[] = []
   private lastTime = NaN
 
   constructor(
-    private readonly word: HTMLElement,
     private readonly chars: readonly HTMLElement[],
     private readonly range: TimeRange,
     block: TimeRange | undefined,
     private readonly background: boolean,
-    private readonly floatEnabled: boolean,
   ) {
     this.duration = Math.max(1000, getTimeRangeDuration(range) ?? 0)
     this.stagger = chars.length ? this.duration / 2.5 / chars.length : 0
@@ -55,9 +51,7 @@ export class WordMotion {
     this.addCue(this.start, Math.min(this.blockEnd, entranceEnd))
     if (Number.isFinite(this.blockEnd)) {
       const atExit = this.blockEnd - range.start
-      // Reverse the lift at its entry speed and finish any remaining emphasis faster.
-      const floatRelease = this.floatEnabled ? Math.min(this.duration, atExit) : 0
-      const release = Math.max(floatRelease, (this.emphasisEnd - atExit) / RELEASE_RATE)
+      const release = (this.emphasisEnd - atExit) / RELEASE_RATE
       this.addCue(this.blockEnd, this.blockEnd + release)
     }
   }
@@ -84,38 +78,9 @@ export class WordMotion {
     const release = Math.max(0, lyricTime - this.blockEnd)
     const during = Math.min(local, this.blockEnd - this.range.start)
 
-    if (this.floatEnabled) {
-      this.updateFloat(lyricTime < this.start ? 0 : Math.min(this.duration, during) - release)
-    }
     if (this.chars.length) {
       this.updateEmphasis(lyricTime < this.start ? -FLOAT_LEAD : during + release * RELEASE_RATE)
     }
-  }
-
-  private updateFloat(time: number) {
-    const raised = time >= this.duration
-    if (raised !== this.raised) {
-      this.raised = raised
-      this.word.style.translate = raised ? '0 -2px' : ''
-    }
-
-    if (time <= 0 || raised) {
-      this.float?.cancel()
-      this.float = undefined
-      return
-    }
-
-    if (!this.float) {
-      this.float = this.word.animate([{ transform: 'translateY(0px)' }, { transform: 'translateY(-2px)' }], {
-        duration: this.duration,
-        easing: 'ease',
-        composite: 'add',
-        fill: 'both',
-      })
-      this.float.pause()
-    }
-
-    this.float.currentTime = time
   }
 
   private createEmphasis() {
@@ -179,10 +144,9 @@ export class WordMotion {
   }
 
   /**
-   * Cancels native animations and clears the word's held lift.
+   * Cancels the characters' native emphasis animations.
    */
   dispose() {
-    this.updateFloat(0)
     this.clearEmphasis()
   }
 }

@@ -67,6 +67,8 @@ export const EN = {
   'settings.unitWord': 'Word by word',
   'settings.word.mask': 'Progressive highlight',
   'settings.word.float': 'Word lift',
+  'settings.word.floatFrom': 'Initial offset (px)',
+  'settings.word.floatTo': 'Final offset (px)',
   'settings.word.emphasis': 'Vocal emphasis',
   'settings.gap': 'Line gap (px)',
   'settings.align': 'Alignment',

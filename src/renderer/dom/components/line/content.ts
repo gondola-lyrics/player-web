@@ -32,7 +32,11 @@ export const resolveContentDisplay = (config: DomRendererConfigManager, mode: Do
     unit: config.resolve(`modes.${mode}.content.unit`, 'common.content.unit'),
     effects: {
       mask: config.resolve(`modes.${mode}.content.word.mask.enabled`, 'common.content.word.mask.enabled'),
-      float: config.resolve(`modes.${mode}.content.word.float.enabled`, 'common.content.word.float.enabled'),
+      float: {
+        enabled: config.resolve(`modes.${mode}.content.word.float.enabled`, 'common.content.word.float.enabled'),
+        from: config.resolve(`modes.${mode}.content.word.float.from`, 'common.content.word.float.from'),
+        to: config.resolve(`modes.${mode}.content.word.float.to`, 'common.content.word.float.to'),
+      },
       emphasis: config.resolve(`modes.${mode}.content.word.emphasis.enabled`, 'common.content.word.emphasis.enabled'),
     },
   }
@@ -150,7 +154,14 @@ export class LineContentElement {
 
     if (unit === 'word' && hasEnrichedLineWords(this.line)) {
       const previous = this.words?.effects
-      if (previous && previous.mask === effects.mask && previous.float === effects.float && previous.emphasis === effects.emphasis) {
+      if (
+        previous &&
+        previous.mask === effects.mask &&
+        previous.float.enabled === effects.float.enabled &&
+        previous.float.from === effects.float.from &&
+        previous.float.to === effects.float.to &&
+        previous.emphasis === effects.emphasis
+      ) {
         return false
       }
 
