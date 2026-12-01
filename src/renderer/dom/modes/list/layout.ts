@@ -1,4 +1,4 @@
-import type { LineElement } from '@root/renderer/dom/components/line/line'
+import type { LineElement } from '@root/renderer/dom/components/line'
 import type { ListModeConfigRequired } from './config'
 
 import { buildLineVariableKey, buildRootVariableKey } from '@root/renderer/dom/css'

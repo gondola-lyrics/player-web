@@ -19,7 +19,7 @@ const intensity = (ratio: number, scale: number, limit: number) => {
   return Math.min(limit, (ratio > 1 ? Math.sqrt(ratio) : ratio ** 3) * scale)
 }
 
-export class WordMotion {
+export class EmphasisAnimation {
   readonly cues: TimeCue[] = []
 
   private readonly duration: number

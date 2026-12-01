@@ -9,7 +9,7 @@ import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
 
 import { buildClassName } from '@root/renderer/dom/css'
-import { TimedWords } from '@root/renderer/dom/components/word/words'
+import { TimedWords } from '@root/renderer/dom/components/word'
 
 export interface LineInteractions {
   click: DomRendererEventMap['line-click']

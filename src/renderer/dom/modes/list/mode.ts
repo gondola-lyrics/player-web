@@ -7,8 +7,8 @@ import type { ListModeConfigRequired } from './config'
 import { TimingLevel } from '@gondola-lyrics/model/common'
 
 import { buildClassName, buildLineVariableKey } from '@root/renderer/dom/css'
+import { LineElement } from '@root/renderer/dom/components/line'
 import { resolveContentDisplay } from '@root/renderer/dom/components/line/content'
-import { LineElement } from '@root/renderer/dom/components/line/line'
 import { RenderTimeline } from '@root/renderer/dom/timeline'
 
 import { DEFAULT } from './config'
