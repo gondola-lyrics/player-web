@@ -1,12 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { gt } from 'semver'
 
-import { LOCKFILE, MANIFEST, fail, isSemanticVersion } from './utils'
+import { LOCKFILE, MANIFEST, fail, isSemanticVersion, readLockfile } from './utils'
 
 const main = () => {
   const { positionals } = parseArgs({ allowPositionals: true })
   const version = positionals[0]
-  if (version === undefined) {
+  if (positionals.length !== 1 || version === undefined) {
     return fail('usage: bump-version <version>')
   }
   if (!isSemanticVersion(version)) {
@@ -17,11 +18,15 @@ const main = () => {
   }
 
   const text = readFileSync(MANIFEST, 'utf8')
-  if (JSON.parse(text).version === version) {
-    return fail(`package.json is already ${version}`)
+  const current = JSON.parse(text).version as string
+  if (!isSemanticVersion(current)) {
+    return fail(`package.json has an invalid version: ${JSON.stringify(current)}`)
+  }
+  if (!gt(version, current)) {
+    return fail(`${version} must come after the current package version ${current}`)
   }
 
-  const lockfile = JSON.parse(readFileSync(LOCKFILE, 'utf8'))
+  const lockfile = readLockfile(current)
   lockfile.version = version
   lockfile.packages[''].version = version
 

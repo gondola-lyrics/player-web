@@ -1,5 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { parse } from 'semver'
+
+interface Lockfile {
+  version: string
+  packages: {
+    '': { version: string }
+  }
+}
 
 export const PACKAGE_ROOT = resolve(import.meta.dirname, '..')
 
@@ -28,4 +36,15 @@ export const isSemanticVersion = (version: string): boolean => {
   }
   const canonical = parsed.build.length === 0 ? parsed.version : `${parsed.version}+${parsed.build.join('.')}`
   return version === canonical
+}
+
+/**
+ * Requires matching version records before a release can update or publish the package.
+ */
+export const readLockfile = (version: string): Lockfile => {
+  const lockfile = JSON.parse(readFileSync(LOCKFILE, 'utf8')) as Lockfile
+  if (lockfile.version !== version || lockfile.packages?.['']?.version !== version) {
+    return fail('package-lock.json versions do not match package.json')
+  }
+  return lockfile
 }

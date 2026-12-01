@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { MANIFEST, PACKAGE_ROOT, REPO_ROOT, fail, isSemanticVersion } from './utils'
+import { MANIFEST, PACKAGE_ROOT, REPO_ROOT, fail, isSemanticVersion, readLockfile } from './utils'
 
 type Manifest = {
   version: string
@@ -101,19 +101,22 @@ const commandPublish = (onlyCheck: boolean, skipCheckCi: boolean) => {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8')) as Manifest
 
   checkPackageVersion(manifest.version)
+  readLockfile(manifest.version)
   checkWorktree()
 
-  runNpm(['run', 'build'])
+  if (!onlyCheck && !skipCheckCi && !process.env.CI) {
+    fail('publish runs in CI; pass --skip-check-ci to publish from a local machine')
+  }
+
+  runScript('check', [])
+  runScript('build', [])
   checkArtifacts(manifest)
+  checkWorktree()
 
   if (onlyCheck) {
     console.log(`release: ${manifest.version} is ready; stopped before publishing`)
     return
   }
-  if (!skipCheckCi && !process.env.CI) {
-    fail('publish runs in CI; pass --skip-check-ci to publish from a local machine')
-  }
-
   runNpm(['publish'])
   console.log(`release: published ${manifest.version}`)
 }
@@ -152,7 +155,7 @@ const commandBump = (version: string | undefined) => {
   run('git', ['add', 'package.json', 'package-lock.json', 'CHANGELOG.md'])
   run('git', ['commit', '-m', `release: v${version}`])
   run('git', ['tag', tag])
-  console.log(`release: tagged ${tag}; push the commit and the tag to publish`)
+  console.log(`release: tagged ${tag}; the release commit and tag are ready`)
 }
 
 const main = () => {
@@ -167,8 +170,14 @@ const main = () => {
 
   switch (command) {
     case 'bump':
+      if (positionals.length !== 2 || values['only-check'] || values['skip-check-ci']) {
+        return fail('usage: release bump <version>; publish flags cannot be used with bump')
+      }
       return commandBump(version)
     case 'publish':
+      if (positionals.length !== 1) {
+        return fail('usage: release publish [--only-check] [--skip-check-ci]')
+      }
       return commandPublish(values['only-check'], values['skip-check-ci'])
     default:
       fail('usage: release <bump <version> | publish [--only-check] [--skip-check-ci]>')
