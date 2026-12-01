@@ -97,11 +97,11 @@ const repoUrl = (): string | null => {
   return `https://github.com/${owner}/${name}`
 }
 
-const previousTag = (version: string): string | null => {
+const previousTag = (version: string, until = 'HEAD'): string | null => {
   if (!isSemanticVersion(version)) {
     return fail(`not a semantic version: ${version}`)
   }
-  const versions = git('tag', '--list', `${TAG_PREFIX}*`)
+  const versions = git('tag', '--merged', until, '--list', `${TAG_PREFIX}*`)
     .split(/\s+/)
     .filter((tag) => tag !== '')
     .map((tag) => tag.slice(TAG_PREFIX.length))
@@ -265,7 +265,7 @@ const rebuildChangelog = (existing: string | null, url: string | null): string =
       if (git('tag', '--list', tag).trim() !== tag) {
         return fail(`cannot rebuild ${version}: tag ${tag} does not exist`)
       }
-      return buildSection(version, collectCommits(previousTag(version), tag), url, day)
+      return buildSection(version, collectCommits(previousTag(version, tag), tag), url, day)
     })
     .join('\n')
 }
@@ -381,8 +381,9 @@ const commandBuild = (version: string, existing: string | null, recorded: string
     checkBump(version, existing)
   }
 
-  const since = previousTag(version)
-  const commits = collectCommits(since)
+  const tag = `${TAG_PREFIX}${version}`
+  const until = git('tag', '--list', tag).trim() === tag ? tag : 'HEAD'
+  const commits = collectCommits(previousTag(version, until), until)
   const section = buildSection(version, commits, repoUrl(), new Date())
 
   if (preview) {
@@ -399,6 +400,9 @@ const main = () => {
   const existing = readFile(CHANGE_LOG_FILE)
   if (command === 'rebuild') {
     return commandRebuild(existing, positionals)
+  }
+  if (positionals.length !== 1) {
+    return fail('expected exactly one release version')
   }
 
   const version = readVersion(positionals[0])
