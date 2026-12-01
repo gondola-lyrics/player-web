@@ -43,7 +43,9 @@ const handleFile: UploadOnChange = ({ file }) => {
       }
 
       const extension = file.name.split('.').at(-1)?.toLowerCase()
-      format.value = LYRIC_FORMATS.find((format) => format === extension) ?? detectFormat(content) ?? format.value
+      const extensionFormat = LYRIC_FORMATS.find((format) => format === extension)
+      // SPL and LRC share the .lrc extension.
+      format.value = extensionFormat && extensionFormat !== 'lrc' ? extensionFormat : (detectFormat(content) ?? extensionFormat ?? format.value)
       text.value = content
       name.value = file.name
     })

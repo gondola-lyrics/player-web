@@ -8,7 +8,9 @@ import {
   parseKrc,
   parseKwrc,
   parseLrc,
+  parseLyricify,
   parseQrc,
+  parseSpl,
   parseTtml,
   parseYrc,
   stripBackgroundBrackets,
@@ -33,7 +35,7 @@ export interface LyricSource {
   romans: string
 }
 
-export const LYRIC_FORMATS: readonly LyricFormat[] = ['lrc', 'qrc', 'yrc', 'krc', 'kwrc', 'ttml']
+export const LYRIC_FORMATS: readonly LyricFormat[] = ['lrc', 'spl', 'qrc', 'yrc', 'krc', 'kwrc', 'ttml', 'lyricify']
 
 /**
  * Restores saved input, defaulting missing tracks to empty strings and unknown formats to LRC.
@@ -53,7 +55,7 @@ export const readLyricSource = (value?: unknown): LyricSource => {
  * Returns whether the format accepts separate translation and romanization tracks.
  */
 export const hasAnnotationTracks = (format: LyricFormat): boolean => {
-  return format === 'lrc' || format === 'qrc' || format === 'yrc'
+  return format === 'lrc' || format === 'spl' || format === 'qrc' || format === 'yrc' || format === 'lyricify'
 }
 
 export interface ParserOptions {
@@ -122,6 +124,8 @@ const parseOriginal = (source: LyricSource, options: ParserOptions): ParseResult
   switch (source.format) {
     case 'lrc':
       return parseLrc(tracks)
+    case 'spl':
+      return parseSpl(tracks)
     case 'qrc':
       return parseQrc(tracks)
     case 'yrc':
@@ -132,6 +136,8 @@ const parseOriginal = (source: LyricSource, options: ParserOptions): ParseResult
       return parseKwrc(source.text)
     case 'ttml':
       return parseTtml(source.text, { language: options.language.trim() || undefined })
+    case 'lyricify':
+      return parseLyricify(tracks)
   }
 }
 
