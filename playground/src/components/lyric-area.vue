@@ -9,7 +9,11 @@ const props = defineProps<{ player: ReturnType<typeof usePlayer>; i18n: ReturnTy
 const host = useTemplateRef<HTMLDivElement>('host')
 
 onMounted(() => {
-  host.value?.appendChild(props.player.renderer.element)
+  if (host.value) {
+    const { renderer } = props.player
+    host.value.appendChild(renderer.element)
+    renderer.refresh()
+  }
 })
 </script>
 

@@ -11,6 +11,7 @@ import { ChangeTracker } from '@root/renderer/common/tracker'
 import { DEFAULT } from './config'
 import { Container } from './container'
 import { createMode } from './modes'
+import { createStyles } from './styles'
 
 export class DomRenderer {
   /**
@@ -29,6 +30,7 @@ export class DomRenderer {
   private mode: RenderMode
   private isDisposed = false
   private cancelTimeUpdate?: () => void
+  private releaseStyles?: () => void
 
   constructor(
     private readonly player: CorePlayer,
@@ -36,7 +38,7 @@ export class DomRenderer {
   ) {
     this.config = new ConfigManager<DomRendererConfigRequired, DomRendererConfig>(DEFAULT, config)
     this.scheduler = new UpdateScheduler(this.flush)
-    this.container = new Container(this.handleResize)
+    this.container = new Container(this.requestLayout)
 
     const container = this.container
     this.context = {
@@ -71,7 +73,7 @@ export class DomRenderer {
     }
   }
 
-  private handleResize = () => {
+  private requestLayout = () => {
     this.tracker.mark({ size: true })
     this.request()
   }
@@ -102,7 +104,6 @@ export class DomRenderer {
   }
 
   private flush = () => {
-    this.tracker.mark({ size: this.container.sync() })
     this.mode.update(this.tracker.take())
     this.updateTime()
   }
@@ -134,10 +135,25 @@ export class DomRenderer {
 
   /**
    * Viewport to append to a host that supplies its dimensions.
-   * It can move between hosts while connected to the player.
+   * Call `refresh()` after mounting or moving it.
    */
   get element(): HTMLDivElement {
     return this.container.element
+  }
+
+  /**
+   * Binds styles to the current root and schedules a layout measurement even if the viewport size is unchanged.
+   */
+  refresh() {
+    if (this.isDisposed) {
+      return
+    }
+
+    // Acquire first to preserve stylesheet order when refreshing within the same root.
+    const release = createStyles(this.element)
+    this.releaseStyles?.()
+    this.releaseStyles = release
+    this.requestLayout()
   }
 
   /**
@@ -158,6 +174,8 @@ export class DomRenderer {
 
     this.mode.dispose()
     this.container.dispose()
+    this.releaseStyles?.()
+    this.releaseStyles = undefined
 
     this.event.emit('dispose')
     this.event.clear()

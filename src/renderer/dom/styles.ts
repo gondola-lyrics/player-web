@@ -13,10 +13,17 @@ const sheets = new WeakMap<Document, CSSStyleSheet>()
 const roots = new WeakMap<StyleRoot, { document: Document; sheet: CSSStyleSheet; users: number }>()
 
 /**
- * Shares a constructable stylesheet per document and returns a callback that releases this root's subscription.
+ * Shares the renderer stylesheet in the viewport's current root and returns a callback to release it.
  */
-export const createStyles = (root: StyleRoot): (() => void) => {
-  const document = root.nodeType === 9 ? (root as Document) : root.ownerDocument!
+export const createStyles = (element: HTMLElement): (() => void) | undefined => {
+  const node = element.getRootNode()
+  const document = element.ownerDocument
+  const view = document.defaultView
+  if (!view || !('adoptedStyleSheets' in node)) {
+    return
+  }
+
+  const root = node as StyleRoot
   let entry = roots.get(root)
   if (entry && entry.document !== document) {
     const previous = entry
@@ -28,7 +35,7 @@ export const createStyles = (root: StyleRoot): (() => void) => {
   if (!entry) {
     let sheet = sheets.get(document)
     if (!sheet) {
-      sheet = new document.defaultView!.CSSStyleSheet()
+      sheet = new view.CSSStyleSheet()
       sheet.replaceSync(STYLES)
       sheets.set(document, sheet)
     }
