@@ -5,22 +5,28 @@ import { DEFAULT as WORD_DEFAULT } from '../word/config'
 
 export type ContentUnit = 'line' | 'word'
 
+/**
+ * Text appearance for one playback state.
+ */
 export interface LineStateStyle {
   /**
-   * CSS text color for this state, including timed words.
+   * CSS text color applied to plain text and timed words.
    *
    * @default 'currentColor'
    */
   color?: string
   /**
-   * Text opacity from 0 to 1 for both plain text and timed masks.
+   * Text opacity from 0 to 1, including timed word masks.
    */
   opacity?: number
 }
 
+/**
+ * Typography and appearance for main lyrics and background vocals.
+ */
 export interface ContentStyle {
   /**
-   * Shared typography for main and background text.
+   * Base typography inherited by main lyrics and background vocals.
    */
   font?: {
     /**
@@ -30,7 +36,8 @@ export interface ContentStyle {
      */
     size?: number
     /**
-     * CSS font family or list of families. An empty string inherits the host's font family.
+     * CSS font family or list of families.
+     * An empty string inherits the host's font family.
      *
      * @default ''
      */
@@ -43,7 +50,7 @@ export interface ContentStyle {
     weight?: number
   }
   /**
-   * Each source selects its own state. Omitted fields inherit the matching state's values.
+   * Appearance for each playback state, evaluated separately for main lyrics and background vocals.
    */
   states?: {
     /**
@@ -62,9 +69,13 @@ export interface ContentStyle {
   }
 }
 
+/**
+ * Text display, appearance, and word effects.
+ */
 export interface ContentConfig {
   /**
-   * Word display follows source segments, including syllables, and uses whole-line text for vocals without word data.
+   * `'line'` renders plain text, and `'word'` follows source segments, including syllables.
+   * Sources without word data use whole-line text.
    *
    * @default 'word'
    */
@@ -74,7 +85,7 @@ export interface ContentConfig {
    */
   style?: ContentStyle
   /**
-   * Effect preferences are retained when switching to whole-line display.
+   * Effects applied to timed segments when `unit` is `'word'`.
    */
   word?: WordConfig
 }

@@ -26,6 +26,9 @@ export interface WordFloatConfig extends WordEffectConfig {
   to?: number
 }
 
+/**
+ * Effects for timed source segments in word display mode.
+ */
 export interface WordConfig {
   /**
    * Sweeps the highlight across each timed source segment.

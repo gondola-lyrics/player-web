@@ -1,37 +1,41 @@
 import type { DeepRequired } from '@root/utils'
 import type { ContentConfig } from '@root/renderer/dom/components/line/config'
 
+/**
+ * Scroll transitions for automatic following and manual browsing.
+ */
 export interface ListScrollAnimationConfig {
   /**
-   * Enables scroll transitions when the browser's motion preference allows them.
+   * Enables scroll transitions unless reduced motion is requested.
    *
    * @default true
    */
   enabled?: boolean
   /**
-   * The supported `uniform` mode starts all row transitions together.
+   * `'uniform'` starts all row transitions together.
    *
    * @default 'uniform'
    */
   mode?: 'uniform'
   /**
-   * Automatic scroll duration in milliseconds, excluding the start delay. Zero positions rows immediately.
+   * Automatic scroll duration in milliseconds, with values at or below zero disabling transitions.
+   * Manual browsing uses 200 ms while transitions are enabled.
    *
    * @default 500
    */
   duration?: number
   /**
-   * CSS timing function used for the movement.
+   * CSS timing function, falling back to `'ease'` if unsupported.
    *
    * @default 'ease'
    */
   easing?: string
   /**
-   * Timing settings for transitions that start together.
+   * Timing for rows that move together.
    */
   uniform?: {
     /**
-     * Milliseconds before the whole list starts moving together.
+     * Delay in milliseconds before automatic scrolling starts.
      *
      * @default 0
      */
@@ -39,9 +43,12 @@ export interface ListScrollAnimationConfig {
   }
 }
 
+/**
+ * Content overrides, row layout, and scrolling for list display.
+ */
 export interface ListModeConfig {
   /**
-   * Omitted fields inherit from the renderer's common content configuration.
+   * Each omitted field inherits from `common.content`.
    */
   content?: ContentConfig
   /**
@@ -49,7 +56,7 @@ export interface ListModeConfig {
    */
   layout?: {
     /**
-     * Space between lyric rows in CSS pixels.
+     * Space between lyric rows in CSS pixels, clamped to zero or greater.
      *
      * @default 24
      */
@@ -62,11 +69,11 @@ export interface ListModeConfig {
     align?: 'left' | 'center' | 'right'
   }
   /**
-   * Playback following, manual browsing recovery, and scroll transitions.
+   * Automatic following, manual browsing, and scroll transitions.
    */
   scroll?: {
     /**
-     * Follows display-active rows when line or word timing is available.
+     * Follows the first active row when line or word timing is available.
      *
      * @default true
      */
@@ -78,24 +85,24 @@ export interface ListModeConfig {
      */
     anchor?: number
     /**
-     * Controls when playback following resumes after manual browsing.
+     * Automatic return to the playback anchor after manual browsing.
      */
     resume?: {
       /**
-       * Automatically returns to the playing line after manual browsing.
+       * Resumes automatic following after manual browsing while `follow` is enabled.
        *
        * @default true
        */
       enabled?: boolean
       /**
-       * Delay in milliseconds after manual input ends before following resumes.
+       * Delay in milliseconds after manual input ends, clamped to zero or greater.
        *
        * @default 3000
        */
       delay?: number
     }
     /**
-     * Transition settings used for automatic following and manual browsing.
+     * Scroll transitions for automatic following and manual browsing.
      */
     animation?: ListScrollAnimationConfig
   }
@@ -103,7 +110,7 @@ export interface ListModeConfig {
 
 export type ListModeConfigRequired = DeepRequired<Omit<ListModeConfig, 'content'>> & {
   /**
-   * Content overrides, with omitted fields inherited from the shared renderer settings.
+   * Content overrides whose omitted fields inherit from `common.content`.
    */
   content: ContentConfig
 }

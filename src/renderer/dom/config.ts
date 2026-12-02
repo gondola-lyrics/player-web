@@ -7,40 +7,46 @@ import { DEFAULT as LIST_DEFAULT } from './modes/list/config'
 
 export type DomRendererMode = 'list'
 
+/**
+ * Shared content defaults and settings for each display mode.
+ */
 export interface DomRendererConfig {
   /**
-   * Selects the display mode. A switch replaces the mode and renders the current lyric.
+   * Display mode used to render the current lyric.
    *
    * @default 'list'
    */
   mode?: DomRendererMode
   /**
-   * Fallback settings shared by all display modes.
+   * Shared defaults used when a mode omits a content field.
    */
   common?: {
     /**
-     * Default text representation, appearance, and word effects for each mode.
+     * Text display, appearance, and word effects shared by display modes.
      */
     content?: ContentConfig
   }
   /**
-   * Overrides organized by display mode.
+   * Settings and content overrides for each display mode.
    */
   modes?: {
     /**
-     * List layout, scrolling, and overrides for the shared content settings.
+     * Layout, scrolling, and content overrides for list display.
      */
     list?: ListModeConfig
   }
 }
 
+/**
+ * Renderer settings with defaults applied and mode content overrides kept optional.
+ */
 export type DomRendererConfigRequired = DeepRequired<Omit<DomRendererConfig, 'modes'>> & {
   /**
    * Mode settings with layout and scrolling defaults applied.
    */
   modes: {
     /**
-     * List settings whose content overrides still inherit from `common.content` field by field.
+     * List settings whose omitted content fields inherit from `common.content`.
      */
     list: typeof LIST_DEFAULT
   }

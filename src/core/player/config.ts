@@ -1,54 +1,54 @@
 import type { ConfigManager, DeepRequired, NestedKeys } from '@root/utils'
 
 /**
- * Partial overrides for playback, lyric offsets, and display matching.
+ * Playback scheduling, lyric offsets, and active line matching.
  */
 export interface CorePlayerConfig {
   /**
-   * Use `'timer'` to schedule ticks with a 16 ms delay when animation frames are unavailable.
+   * `'animation'` uses animation frames, and `'timer'` schedules each tick after 16 ms.
    *
    * @default 'animation'
    */
   driver?: 'animation' | 'timer'
   /**
-   * Controls the offset added to playback time when matching lyrics.
+   * Offsets added to playback time when matching lyrics.
    */
   offset?: {
     /**
-     * Adjustment in milliseconds for every lyric, where positive values advance cues.
+     * Offset in milliseconds applied to every lyric, with positive values making lyrics appear earlier.
      *
      * @default 0
      */
     global?: number
     /**
-     * Includes the loaded lyric's metadata offset when matching lines.
+     * Includes the loaded lyric's metadata offset in lyric timing.
      *
      * @default true
      */
     useMeta?: boolean
     /**
-     * Clears the temporary offset on lyric replacement so adjustments stay scoped to one lyric.
+     * Clears the temporary offset when a lyric is loaded.
      *
      * @default true
      */
     resetTempOnLyricChange?: boolean
   }
   /**
-   * Includes timed lines between the first and last active display lines to keep the highlight contiguous.
+   * Includes timed lines between the first and last active display lines.
    *
    * @default true
    */
   bridgeActive?: boolean
   /**
-   * Groups adjacent display ends less than this many milliseconds apart so the lines leave together.
-   * Non-positive values disable merging.
+   * Merges adjacent display end times when their gap is below this value in milliseconds.
+   * Values at or below zero disable merging.
    *
    * @default 300
    */
   mergeWindow?: number
   /**
-   * Maximum lines in each merge group, counted from later lines toward earlier ones.
-   * Non-positive values allow unlimited group sizes, and one disables merging.
+   * Maximum lines per merge group, formed from the end of the lyric.
+   * Values at or below zero allow unlimited group size, and 1 disables merging.
    *
    * @default 3
    */
