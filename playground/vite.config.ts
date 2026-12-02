@@ -13,14 +13,13 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@gondola-lyrics\/player$/, replacement: resolve(library, 'index.ts') },
-      { find: /^@gondola-lyrics\/player\/core$/, replacement: resolve(library, 'core/index.ts') },
-      { find: /^@gondola-lyrics\/player\/renderer$/, replacement: resolve(library, 'renderer/index.ts') },
+      { find: /^@gondola-lyrics\/player\/lyric$/, replacement: resolve(library, 'lyric/index.ts') },
       { find: '@root', replacement: library },
     ],
     dedupe: ['@gondola-lyrics/model', 'vue'],
   },
   optimizeDeps: {
-    exclude: ['@gondola-lyrics/player', '@gondola-lyrics/player/core', '@gondola-lyrics/player/renderer'],
+    exclude: ['@gondola-lyrics/player', '@gondola-lyrics/player/lyric'],
   },
   server: {
     host: '127.0.0.1',

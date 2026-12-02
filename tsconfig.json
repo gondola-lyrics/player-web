@@ -18,5 +18,5 @@
       "@root/*": ["./src/*"]
     }
   },
-  "include": ["src", "script", "vite.config.ts"]
+  "include": ["src", "script"]
 }

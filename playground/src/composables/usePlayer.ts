@@ -7,8 +7,7 @@ import { TimingLevel } from '@gondola-lyrics/model/common'
 import { EnrichedLyricStatus, makeEnrichedLyric } from '@gondola-lyrics/model/enriched'
 import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 
-import { CorePlayer } from '@gondola-lyrics/player/core'
-import { DomRenderer } from '@gondola-lyrics/player/renderer'
+import { LyricCorePlayer, LyricDomRenderer } from '@gondola-lyrics/player/lyric'
 
 import { parseSource, readLyricSource, readParserOptions } from '../lib/parser'
 import { readRecord, readStorage, writeStorage } from '../lib/storage'
@@ -21,8 +20,8 @@ const SOURCE_KEY = 'gondola-player-source-v1'
  */
 export const usePlayer = () => {
   const media = useAudio()
-  const core = new CorePlayer()
-  const renderer = new DomRenderer(core)
+  const core = new LyricCorePlayer()
+  const renderer = new LyricDomRenderer(core)
 
   const saved = readRecord(readStorage(SOURCE_KEY))
   const savedSource = readLyricSource(saved.source)
