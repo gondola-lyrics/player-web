@@ -1,6 +1,6 @@
 @use '@root/renderer/dom/components/common.scss' as *;
 
-.#{build-class-name('syllable')}[data-role='line-normal-text'] {
+.#{build-class-name('syllable')} {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -68,7 +68,7 @@
       transition-duration: 0s;
     }
 
-    .#{build-class-name('wipe')}[data-masked] > .#{build-class-name('word')} {
+    .#{build-class-name('masked')} > .#{build-class-name('word')} {
       opacity: $maximum;
     }
 

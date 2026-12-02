@@ -1,6 +1,6 @@
 @use '@root/renderer/dom/components/common.scss' as *;
 
-.#{build-class-name('normal')}[data-role='line-normal'] {
+.#{build-class-name('normal')} {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -35,7 +35,7 @@
   }
 }
 
-.#{build-class-name('wrapper')}[data-role='line'] {
+.#{build-class-name('wrapper')} {
   position: relative;
   flex: none;
   min-width: 0;
@@ -46,7 +46,7 @@
   font-weight: build-line-variable('line-normal-base-font-weight', 500);
 }
 
-.#{build-class-name('wrapper')}[data-role='line'] > .#{build-class-name('background')} {
+.#{build-class-name('wrapper')} > .#{build-class-name('background')} {
   margin-block-start: 12px;
   font-size: 0.75em;
 
@@ -55,7 +55,7 @@
   }
 }
 
-.#{build-class-name('interlude')}[data-role='line-interlude'] {
+.#{build-class-name('interlude')} {
   cursor: pointer;
   line-height: 1.35;
   letter-spacing: 0.3em;

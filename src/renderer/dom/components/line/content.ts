@@ -52,7 +52,6 @@ export class LineContentElement {
   private lyricTime = -Infinity
   private renderedActive?: boolean
   private renderedPlayed?: boolean
-  private renderedCurrent?: boolean
 
   constructor(
     document: Document,
@@ -67,13 +66,11 @@ export class LineContentElement {
 
     if ('type' in line && line.type === EnrichedLineType.INSTRUMENTAL) {
       this.element.className = buildClassName('interlude')
-      this.element.dataset.role = 'line-interlude'
       this.element.textContent = '···'
       this.element.setAttribute('aria-label', 'Instrumental')
     } else {
       this.element.className = buildClassName('normal')
       this.element.classList.toggle(buildClassName('background'), background)
-      this.element.dataset.role = 'line-normal'
 
       const language = line.languages.find((language) => language.trim().length > 0)
       if (language) {
@@ -81,7 +78,6 @@ export class LineContentElement {
       }
 
       this.text = document.createElement('div')
-      this.text.dataset.role = 'line-normal-text'
       this.element.appendChild(this.text)
     }
 
@@ -102,8 +98,7 @@ export class LineContentElement {
   }
 
   private syncState() {
-    const current = isTimeInTimeRange(this.line.time, this.lyricTime)
-    const active = this.active || current
+    const active = this.active || isTimeInTimeRange(this.line.time, this.lyricTime)
     const played = !active && this.lyricTime >= (this.line.time?.end ?? Infinity)
 
     if (active !== this.renderedActive) {
@@ -115,10 +110,6 @@ export class LineContentElement {
       this.element.toggleAttribute('played', played)
       this.text?.toggleAttribute('played', played)
       this.renderedPlayed = played
-    }
-    if (current !== this.renderedCurrent) {
-      this.element.toggleAttribute('data-current', current)
-      this.renderedCurrent = current
     }
   }
 

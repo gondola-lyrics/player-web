@@ -29,7 +29,6 @@ export class WordElement {
   constructor(document: Document, source: EnrichedWord, block: TimeRange | undefined, background: boolean, effects: WordEffects) {
     this.element = document.createElement('span')
     this.element.className = buildClassName('cell')
-    this.element.dataset.role = 'line-normal-text-word'
 
     if (source.language) {
       this.element.lang = source.language
@@ -46,7 +45,6 @@ export class WordElement {
       for (const { segment } of segments) {
         const char = document.createElement('span')
         char.className = buildClassName('char')
-        char.dataset.role = 'line-normal-text-word-char'
         char.textContent = segment
         this.word.appendChild(char)
         chars.push(char)

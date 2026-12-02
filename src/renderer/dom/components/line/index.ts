@@ -26,9 +26,6 @@ export class LineElement {
   ) {
     this.element = document.createElement('div')
     this.element.className = buildClassName('wrapper')
-    this.element.dataset.role = 'line'
-    this.element.dataset.lineIndex = String(index)
-    this.element.dataset.type = line.type === EnrichedLineType.INSTRUMENTAL ? 'instrumental' : 'normal'
 
     this.main = new LineContentElement(document, line, index, display, interactions)
     this.element.appendChild(this.main.element)
@@ -77,7 +74,6 @@ export class LineElement {
     }
 
     if (current !== this.current) {
-      this.element.toggleAttribute('data-current', current)
       if (current) {
         this.element.setAttribute('aria-current', 'true')
       } else {

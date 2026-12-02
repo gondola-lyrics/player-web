@@ -35,9 +35,6 @@ export class ListMode implements RenderMode {
   constructor(private readonly context: RenderContext) {
     this.element = context.document.createElement('div')
     this.element.className = buildClassName('container')
-    this.element.dataset.role = 'container'
-    this.element.setAttribute('role', 'group')
-    this.element.setAttribute('aria-label', 'Lyrics')
 
     this.content = context.document.createElement('div')
     this.content.className = buildClassName('list-content')

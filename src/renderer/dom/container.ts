@@ -1,4 +1,4 @@
-import { buildClassName } from './css'
+import { INSTANCE_ID_ATTRIBUTE, buildClassName } from './css'
 import { RuntimeStyles } from './styles'
 
 export class Container {
@@ -10,9 +10,10 @@ export class Container {
   constructor(onResize: () => void) {
     this.element = document.createElement('div')
     this.element.className = buildClassName('root')
-    this.element.dataset.role = 'root'
-    const identity = crypto.getRandomValues(new Uint32Array(2))
-    this.element.dataset.instanceId = Array.from(identity, (part) => part.toString(16).padStart(8, '0')).join('')
+
+    const identity = Array.from(crypto.getRandomValues(new Uint32Array(2)), (part) => part.toString(16).padStart(8, '0')).join('')
+    this.element.setAttribute(INSTANCE_ID_ATTRIBUTE, identity)
+
     this.styles = new RuntimeStyles(this.element)
 
     this.observer = new ResizeObserver(onResize)

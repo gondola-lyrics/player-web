@@ -9,6 +9,7 @@ import { UpdateScheduler } from '@root/renderer/common/scheduler'
 import { ChangeTracker } from '@root/renderer/common/tracker'
 
 import { DEFAULT } from './config'
+import { MODE_ATTRIBUTE } from './css'
 import { Container } from './container'
 import { createMode } from './modes'
 import { createStyles } from './styles'
@@ -99,7 +100,7 @@ export class DomRenderer {
   private startMode(): RenderMode {
     const { mode } = this.config.current
     const instance = createMode(mode, this.context)
-    this.container.element.dataset.mode = mode
+    this.container.element.setAttribute(MODE_ATTRIBUTE, mode)
     return instance
   }
 

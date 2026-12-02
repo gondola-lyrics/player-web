@@ -1,4 +1,4 @@
-import { CSS_NAMESPACE, buildClassName } from './css'
+import { CSS_NAMESPACE, INSTANCE_ID_ATTRIBUTE, buildClassName } from './css'
 
 import line from './components/line/style.scss?inline'
 import list from './modes/list/style.scss?inline'
@@ -70,9 +70,8 @@ export class RuntimeStyles {
   constructor(host: HTMLElement) {
     const document = host.ownerDocument
     this.element = document.createElement('style')
-    this.element.dataset.role = 'renderer-style'
     this.declarations = document.createElement('div').style
-    this.selector = `.${buildClassName('root')}[data-role="root"][data-instance-id="${host.dataset.instanceId}"]`
+    this.selector = `.${buildClassName('root')}[${INSTANCE_ID_ATTRIBUTE}="${host.getAttribute(INSTANCE_ID_ATTRIBUTE)}"]`
     host.appendChild(this.element)
   }
 

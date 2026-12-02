@@ -1,4 +1,6 @@
 export const CSS_NAMESPACE = 'gondola-lyrics-player'
+export const INSTANCE_ID_ATTRIBUTE = `${CSS_NAMESPACE}-instance-id`
+export const MODE_ATTRIBUTE = `${CSS_NAMESPACE}-mode`
 
 export const buildClassName = (target: string) => {
   return `${CSS_NAMESPACE}-${target}`

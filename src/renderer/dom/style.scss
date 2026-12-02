@@ -1,6 +1,6 @@
 @use '@root/renderer/dom/css.scss' as *;
 
-.#{build-class-name('root')}[data-role='root'] {
+.#{build-class-name('root')} {
   @include set-line-variable('line-normal-base-color', currentColor);
   @include set-line-variable('line-normal-base-opacity', 0.6);
   @include set-line-variable('line-normal-base-active-color', currentColor);
