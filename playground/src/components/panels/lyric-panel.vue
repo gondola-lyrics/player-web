@@ -90,7 +90,7 @@ onScopeDispose(() => {
   <section class="lyric-panel">
     <NForm label-placement="top" size="small">
       <NFormItem :label="i18n.t('lyric.format')">
-        <NSelect :value="format" :options="formatOptions" data-testid="lyric-format" @update:value="selectFormat" />
+        <NSelect :value="format" :options="formatOptions" @update:value="selectFormat" />
       </NFormItem>
       <NFormItem :label="i18n.t('lyric.source')">
         <NInput
@@ -99,7 +99,6 @@ onScopeDispose(() => {
           :autosize="{ minRows: 9, maxRows: 15 }"
           placeholder=""
           :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.source') }"
-          data-testid="lyric-source"
           class="source-editor"
         />
       </NFormItem>
@@ -111,7 +110,6 @@ onScopeDispose(() => {
             :autosize="{ minRows: 4, maxRows: 8 }"
             placeholder=""
             :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.translations') }"
-            data-testid="lyric-translations"
             class="source-editor"
           />
         </NFormItem>
@@ -122,7 +120,6 @@ onScopeDispose(() => {
             :autosize="{ minRows: 4, maxRows: 8 }"
             placeholder=""
             :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.romans') }"
-            data-testid="lyric-romans"
             class="source-editor"
           />
         </NFormItem>
@@ -136,7 +133,6 @@ onScopeDispose(() => {
           :show-file-list="false"
           :multiple="false"
           accept=".lrc,.qrc,.yrc,.krc,.kwrc,.ttml,.xml,.txt"
-          data-testid="lyric-file"
           @change="handleFile"
         >
           <NButton size="small" secondary>{{ i18n.t('lyric.file') }}</NButton>
@@ -159,8 +155,8 @@ onScopeDispose(() => {
         </NCollapse>
       </NAlert>
       <div class="panel-row">
-        <NButton size="small" secondary data-testid="clear-lyric" @click="clear">{{ i18n.t('lyric.clear') }}</NButton>
-        <NButton size="small" type="primary" data-testid="apply-lyric" @click="apply">
+        <NButton size="small" secondary @click="clear">{{ i18n.t('lyric.clear') }}</NButton>
+        <NButton size="small" type="primary" @click="apply">
           {{ i18n.t('lyric.apply') }}
         </NButton>
       </div>

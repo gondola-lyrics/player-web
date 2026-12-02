@@ -19,15 +19,7 @@ const handleFile: UploadOnChange = ({ file }) => {
 <template>
   <section>
     <div class="panel-stack">
-      <NUpload
-        accept="audio/*"
-        :default-upload="false"
-        :file-list="[]"
-        :show-file-list="false"
-        :multiple="false"
-        data-testid="audio-file"
-        @change="handleFile"
-      >
+      <NUpload accept="audio/*" :default-upload="false" :file-list="[]" :show-file-list="false" :multiple="false" @change="handleFile">
         <NUploadDragger>
           <div>{{ i18n.t('audio.drop') }}</div>
         </NUploadDragger>

@@ -69,7 +69,6 @@ onScopeDispose(() => {
       :type="panelOpen ? 'primary' : 'default'"
       circle
       size="small"
-      data-testid="open-panel"
       class="panel-toggle"
       :aria-label="i18n.t('app.panel')"
       :aria-expanded="panelOpen"
@@ -88,7 +87,6 @@ onScopeDispose(() => {
           circle
           size="small"
           class="play-button"
-          data-testid="play"
           :aria-label="label"
           :disabled="!player.media.state.hasAudio || player.media.state.loading"
           @click="toggle"
@@ -106,7 +104,6 @@ onScopeDispose(() => {
     <div class="progress-row">
       <NSlider
         class="progress-slider"
-        data-testid="progress"
         :value="progress"
         :min="0"
         :max="player.media.state.duration || 1"

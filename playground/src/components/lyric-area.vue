@@ -19,7 +19,7 @@ onMounted(() => {
 
 <template>
   <section class="lyric-stage">
-    <div ref="host" class="lyric-host" data-testid="lyric-host"></div>
+    <div ref="host" class="lyric-host"></div>
     <div v-if="player.lyric.value.lines.length === 0" class="lyric-empty">
       <NEmpty :description="i18n.t('lyric.empty')" />
     </div>

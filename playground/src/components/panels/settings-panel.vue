@@ -204,7 +204,7 @@ const updateResumeDelay = (value: number | null) => {
         <NFormItem :label="i18n.t('settings.temp')">
           <NInputNumber :value="settings.temporaryOffset.value" :step="50" :precision="0" @update:value="updateTemporaryOffset" />
         </NFormItem>
-        <NButton size="small" secondary data-testid="reset-core" @click="settings.reset('core')">
+        <NButton size="small" secondary @click="settings.reset('core')">
           {{ i18n.t('settings.reset') }}
         </NButton>
       </NForm>
@@ -213,7 +213,7 @@ const updateResumeDelay = (value: number | null) => {
       <NForm label-placement="top" size="small">
         <div class="field-pair">
           <NFormItem :label="i18n.t('settings.fontSize')">
-            <NInputNumber :value="font.size" :min="1" :max="160" data-testid="font-size" @update:value="updateFontSize" />
+            <NInputNumber :value="font.size" :min="1" :max="160" @update:value="updateFontSize" />
           </NFormItem>
           <NFormItem :label="i18n.t('settings.fontWeight')">
             <NInputNumber :value="font.weight" :min="1" :max="1000" :step="100" @update:value="updateFontWeight" />
@@ -263,7 +263,7 @@ const updateResumeDelay = (value: number | null) => {
           <NInputNumber :value="list.scroll.resume.delay" :min="0" :step="250" @update:value="updateResumeDelay" />
         </NFormItem>
         <div class="field-hint reset-hint">{{ i18n.t('settings.resumeHint') }}</div>
-        <NButton size="small" secondary data-testid="reset-renderer" @click="settings.reset('renderer')">
+        <NButton size="small" secondary @click="settings.reset('renderer')">
           {{ i18n.t('settings.reset') }}
         </NButton>
       </NForm>
