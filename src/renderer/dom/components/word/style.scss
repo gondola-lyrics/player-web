@@ -42,6 +42,7 @@
     max-inline-size: 100%;
     min-inline-size: 0;
     transition: opacity 0.8s ease;
+    will-change: transform, opacity;
     padding: build-root-variable('emphasize-padding-vertical') build-root-variable('emphasize-padding-horizontal');
 
     @include apply-line-style('main-syllable', currentColor, 0.6);

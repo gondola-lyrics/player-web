@@ -137,13 +137,14 @@ export class ListMode implements RenderMode {
     this.alignment = align
   }
 
-  private updateLineState(activeIndexes: readonly number[], currentIndexes: readonly number[]) {
+  private updateLineState(activeIndexes: readonly number[], currentIndexes: readonly number[], timeChanged: boolean) {
     const active = new Set(activeIndexes)
     const current = new Set(currentIndexes)
     const lyricTime = this.context.player.currentTime + this.context.player.currentOffset
+    const playing = this.context.player.currentPlaying
 
     for (const [index, line] of this.lines.entries()) {
-      line.updateState(active.has(index), current.has(index), lyricTime)
+      line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
     }
   }
 
@@ -187,7 +188,7 @@ export class ListMode implements RenderMode {
     const activeIndex = follow ? (activeIndexes[0] ?? 0) : undefined
     this.scroll.update(activeIndex, this.lines.length, list.scroll.resume)
     this.updateAlignment(list.layout.align)
-    this.updateLineState(activeIndexes, currentIndexes)
+    this.updateLineState(activeIndexes, currentIndexes, changes.time)
     this.updateLayout(changes, list, follow)
     this.timeline.sync()
   }

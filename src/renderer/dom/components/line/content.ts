@@ -50,6 +50,7 @@ export class LineContentElement {
   private words?: TimedWords | null
   private active = false
   private lyricTime = -Infinity
+  private playing = false
   private renderedActive?: boolean
   private renderedPlayed?: boolean
 
@@ -85,8 +86,9 @@ export class LineContentElement {
     if (line.time) {
       this.cues.push({
         range: line.time,
-        update: (lyricTime) => {
+        update: (lyricTime, playing) => {
           this.lyricTime = lyricTime
+          this.playing = playing
           this.syncState()
           return false
         },
@@ -97,9 +99,10 @@ export class LineContentElement {
     this.element.addEventListener('contextmenu', this.handleContextMenu)
   }
 
-  private syncState() {
+  private syncState(timeChanged = false) {
     const active = this.active || isTimeInTimeRange(this.line.time, this.lyricTime)
     const played = !active && this.lyricTime >= (this.line.time?.end ?? Infinity)
+    this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
 
     if (active !== this.renderedActive) {
       this.element.toggleAttribute('active', active)
@@ -183,10 +186,11 @@ export class LineContentElement {
   /**
    * Combines list activation with the source's own timing using lyric time in milliseconds.
    */
-  updateState(active: boolean, lyricTime: number) {
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
     this.active = active
     this.lyricTime = lyricTime
-    this.syncState()
+    this.playing = playing
+    this.syncState(timeChanged)
   }
 
   measureWords() {

@@ -105,7 +105,7 @@ export class TimedWords {
         masked.push({ wipe: element.wipe, word: element.word, range: word.time })
       }
 
-      this.cues.push(...(element.float?.cues ?? []), ...(element.emphasis?.cues ?? []))
+      this.cues.push(...(element.emphasis?.cues ?? []))
       fragment.appendChild(element.element)
     }
 
@@ -113,6 +113,15 @@ export class TimedWords {
     if (masked.length > 0) {
       this.mask = new MaskAnimationHost(masked, range)
       this.cues.push(...this.mask.cues)
+    }
+  }
+
+  /**
+   * Synchronizes word lift with the source's activation and playback state.
+   */
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+    for (const word of this.words) {
+      word.float?.updateState(active, lyricTime, playing, timeChanged)
     }
   }
 

@@ -16,6 +16,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     transition: opacity 0.6s ease;
+    will-change: transform, opacity;
 
     @include apply-line-font('main-syllable');
     @include apply-line-style('main-syllable', currentColor, 0.6);

@@ -4,13 +4,17 @@ export interface RenderChanges<Key extends string> {
    */
   readonly lyric: boolean
   /**
-   * The viewport was resized or its mount ancestry changed.
+   * The viewport needs new measurements after resizing or an explicit refresh.
    */
   readonly size: boolean
   /**
    * Playback was repositioned, including seeks within the same lyric line.
    */
   readonly seek: boolean
+  /**
+   * The lyric clock changed through a seek or an offset adjustment.
+   */
+  readonly time: boolean
   /**
    * Dot-separated paths changed in this batch, including affected parent branches.
    */

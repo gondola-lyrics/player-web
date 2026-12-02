@@ -9,6 +9,10 @@ interface WordEffectConfig {
   enabled?: boolean
 }
 
+/**
+ * Lifts over the word's duration, with a minimum of 1000 ms.
+ * Returns to `from` over 1000 ms when the source line becomes inactive.
+ */
 export interface WordFloatConfig extends WordEffectConfig {
   /**
    * Vertical offset before the word starts and after it settles, in CSS pixels.
@@ -35,7 +39,7 @@ export interface WordConfig {
    */
   mask?: WordEffectConfig
   /**
-   * Raises the word as its timing progresses.
+   * Moves each word between the configured offsets and returns it when its source line becomes inactive.
    */
   float?: WordFloatConfig
   /**

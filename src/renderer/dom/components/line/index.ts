@@ -62,7 +62,7 @@ export class LineElement {
   /**
    * Applies the list's row state and samples each source at the offset-adjusted lyric time in milliseconds.
    */
-  updateState(active: boolean, current: boolean, lyricTime: number) {
+  updateState(active: boolean, current: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
     const played = !active && lyricTime >= (this.line.time?.end ?? Infinity)
     if (active !== this.active) {
       this.element.toggleAttribute('active', active)
@@ -82,10 +82,10 @@ export class LineElement {
       this.current = current
     }
 
-    this.main.updateState(active, lyricTime)
+    this.main.updateState(active, lyricTime, playing, timeChanged)
     // Background vocals become active on their own timing even when their row is highlighted.
     for (const background of this.backgrounds) {
-      background.updateState(false, lyricTime)
+      background.updateState(false, lyricTime, playing, timeChanged)
     }
   }
 
