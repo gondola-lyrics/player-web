@@ -2,6 +2,50 @@ import type { DeepRequired } from '@root/utils'
 import type { ContentConfig } from '@root/renderer/dom/components/line/config'
 
 /**
+ * Blurs rows by their distance from the nearest highlighted main or background source.
+ * Manual browsing, disabled following, and lyrics without a focus remain clear.
+ */
+export interface ListBlurConfig {
+  /**
+   * Enables distance-based row blur.
+   *
+   * @default true
+   */
+  enabled?: boolean
+  /**
+   * Maximum blur radius in CSS pixels, clamped to zero or greater.
+   *
+   * @default 4.5
+   */
+  max?: number
+  /**
+   * Gaussian distance scale in rows; larger values keep more neighboring rows clear.
+   * Non-positive or non-finite values fall back to the default.
+   *
+   * @default 2.2
+   */
+  spread?: number
+  /**
+   * Filter transitions independent of scroll timing and disabled for reduced motion.
+   */
+  animation?: {
+    /**
+     * Transition duration in milliseconds, with values at or below zero applying changes immediately.
+     * Lyric replacement and clock repositioning always apply immediately.
+     *
+     * @default 250
+     */
+    duration?: number
+    /**
+     * CSS timing function passed directly to the browser.
+     *
+     * @default 'ease'
+     */
+    easing?: string
+  }
+}
+
+/**
  * Scroll transitions for automatic following and manual browsing.
  */
 export interface ListScrollAnimationConfig {
@@ -25,7 +69,7 @@ export interface ListScrollAnimationConfig {
    */
   duration?: number
   /**
-   * CSS timing function, falling back to `'ease'` if unsupported.
+   * CSS timing function passed directly to the browser.
    *
    * @default 'ease'
    */
@@ -67,6 +111,15 @@ export interface ListModeConfig {
      * @default 'left'
      */
     align?: 'left' | 'center' | 'right'
+  }
+  /**
+   * Row effects driven by the list's focus and browsing state.
+   */
+  effect?: {
+    /**
+     * Keeps focused rows sharp while progressively blurring their neighbors.
+     */
+    blur?: ListBlurConfig
   }
   /**
    * Automatic following, manual browsing, and scroll transitions.
@@ -118,6 +171,14 @@ export type ListModeConfigRequired = DeepRequired<Omit<ListModeConfig, 'content'
 export const DEFAULT: ListModeConfigRequired = Object.freeze({
   content: Object.freeze({}),
   layout: Object.freeze({ gap: 24, align: 'left' }),
+  effect: Object.freeze({
+    blur: Object.freeze({
+      enabled: true,
+      max: 4.5,
+      spread: 2.2,
+      animation: Object.freeze({ duration: 250, easing: 'ease' }),
+    }),
+  }),
   scroll: Object.freeze({
     follow: true,
     anchor: 50,

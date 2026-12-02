@@ -16,13 +16,24 @@
     position: absolute;
     inset-block-start: 0;
     inset-inline: 24px;
+    filter: build-line-variable('line-blur-filter', none);
     transition: none;
   }
 
   @media (prefers-reduced-motion: no-preference) {
+    > .#{build-class-name('wrapper')} {
+      transition: filter build-line-variable('line-blur-duration', 0ms) build-line-variable('line-blur-easing', ease);
+    }
+
     &[animatable] > .#{build-class-name('wrapper')} {
-      transition: transform build-line-variable('line-animation-duration', 0ms) build-root-variable('scroll-easing', ease)
-        build-line-variable('line-animation-delay', 0ms);
+      transition:
+        transform build-line-variable('line-animation-duration', 0ms) build-root-variable('scroll-easing', ease)
+          build-line-variable('line-animation-delay', 0ms),
+        filter build-line-variable('line-blur-duration', 0ms) build-line-variable('line-blur-easing', ease);
+    }
+
+    &[blur-immediate] > .#{build-class-name('wrapper')} {
+      transition-property: transform;
     }
   }
 }

@@ -12,6 +12,7 @@ import { resolveContentDisplay } from '@root/renderer/dom/components/line/conten
 import { RenderTimeline } from '@root/renderer/dom/timeline'
 
 import { DEFAULT } from './config'
+import { ListBlur } from './blur'
 import { ListLayout } from './layout'
 import { ListScroll } from './scroll'
 import { LAYOUT_STYLE_KEYS, buildListStyle } from './style'
@@ -22,12 +23,15 @@ export class ListMode implements RenderMode {
   private readonly observer: ResizeObserver
   private readonly layout: ListLayout
   private readonly scroll: ListScroll
+  private readonly blur: ListBlur
   private readonly timeline = new RenderTimeline()
   private fonts: FontFaceSet
   private lines: LineElement[] = []
   private alignment?: ListModeConfigRequired['layout']['align']
   private styleInitialized = false
   private layoutDirty = true
+  private blurDirty = true
+  private following = false
   private isDisposed = false
 
   constructor(private readonly context: RenderContext) {
@@ -41,6 +45,7 @@ export class ListMode implements RenderMode {
 
     this.layout = new ListLayout(this.content)
     this.scroll = new ListScroll(this.element, context.requestUpdate)
+    this.blur = new ListBlur(this.content)
     this.observer = new ResizeObserver(this.handleSizeChange)
     this.fonts = context.document.fonts
     this.fonts.addEventListener('loadingdone', this.handleSizeChange)
@@ -53,6 +58,10 @@ export class ListMode implements RenderMode {
     }
   }
 
+  private handleActiveChange = () => {
+    this.blurDirty = true
+  }
+
   private rebuildLines() {
     this.observer.disconnect()
     for (const line of this.lines) {
@@ -62,10 +71,17 @@ export class ListMode implements RenderMode {
     const { document, player, config, onLineClick, onLineContextMenu } = this.context
     const display = resolveContentDisplay(config, 'list')
     this.lines = player.currentInfo.lines.map((line, index) => {
-      return new LineElement(document, line, index, display, {
-        click: onLineClick,
-        contextMenu: onLineContextMenu,
-      })
+      return new LineElement(
+        document,
+        line,
+        index,
+        display,
+        {
+          click: onLineClick,
+          contextMenu: onLineContextMenu,
+        },
+        this.handleActiveChange,
+      )
     })
     this.content.replaceChildren(...this.lines.map((line) => line.element))
     this.alignment = undefined
@@ -169,6 +185,15 @@ export class ListMode implements RenderMode {
     })
   }
 
+  private updateBlur(immediate = false) {
+    this.blur.update(this.lines, this.context.config.current.modes.list.effect.blur, {
+      follow: this.following,
+      browsing: this.scroll.isBrowsing,
+      immediate,
+    })
+    this.blurDirty = false
+  }
+
   update(changes: RenderChanges<DomRendererConfigKeys>) {
     if (this.isDisposed) {
       return
@@ -179,6 +204,7 @@ export class ListMode implements RenderMode {
     const list = this.context.config.current.modes.list
     const timed = currentInfo.timing === TimingLevel.LINE || currentInfo.timing === TimingLevel.WORD
     const follow = list.scroll.follow && timed
+    this.following = follow
     this.syncContent(changes)
 
     if (changes.seek) {
@@ -190,11 +216,16 @@ export class ListMode implements RenderMode {
     this.updateAlignment(list.layout.align)
     this.updateLineState(activeIndexes, currentIndexes, changes.time)
     this.updateLayout(changes, list, follow)
+    this.updateBlur(changes.lyric || changes.time)
     this.timeline.sync()
   }
 
   updateTime(lyricTime: number): number {
-    return this.timeline.updateTime(lyricTime, this.context.player.currentPlaying)
+    const next = this.timeline.updateTime(lyricTime, this.context.player.currentPlaying)
+    if (this.blurDirty) {
+      this.updateBlur()
+    }
+    return next
   }
 
   dispose() {

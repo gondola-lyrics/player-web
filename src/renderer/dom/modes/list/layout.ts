@@ -42,13 +42,10 @@ export class ListLayout {
       return
     }
 
-    const view = this.content.ownerDocument.defaultView
-    const supported = view?.CSS.supports('transition-timing-function', config.easing)
-    const easing = supported ? config.easing : DEFAULT.scroll.animation.easing
     const duration = options.browsing ? BROWSE_DURATION : config.duration
     const delay = options.browsing ? 0 : config.uniform.delay
 
-    this.content.style.setProperty(SCROLL_EASING, easing)
+    this.content.style.setProperty(SCROLL_EASING, config.easing)
     this.content.style.setProperty(LINE_ANIMATION_DURATION, `${duration}ms`)
     this.content.style.setProperty(LINE_ANIMATION_DELAY, `${delay}ms`)
   }

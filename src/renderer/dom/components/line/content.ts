@@ -60,6 +60,7 @@ export class LineContentElement {
     private readonly index: number,
     display: ContentDisplay,
     private readonly interactions: LineInteractions,
+    private readonly onActiveChange: () => void,
     private readonly background = false,
   ) {
     this.element = document.createElement('div')
@@ -108,6 +109,7 @@ export class LineContentElement {
       this.element.toggleAttribute('active', active)
       this.text?.toggleAttribute('active', active)
       this.renderedActive = active
+      this.onActiveChange()
     }
     if (played !== this.renderedPlayed) {
       this.element.toggleAttribute('played', played)
@@ -181,6 +183,13 @@ export class LineContentElement {
    */
   get timeCues(): TimeCue[] {
     return [...this.cues, ...(this.words?.cues ?? [])]
+  }
+
+  /**
+   * Includes both display holds and the source's independent timing.
+   */
+  get isActive(): boolean {
+    return this.renderedActive === true
   }
 
   /**

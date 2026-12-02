@@ -4,9 +4,11 @@ import type { ContentDisplay, LineInteractions } from './content'
 
 import { EnrichedLineType } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName } from '@root/renderer/dom/css'
+import { buildClassName, buildLineVariableKey } from '@root/renderer/dom/css'
 
 import { LineContentElement } from './content'
+
+const BLUR_FILTER = buildLineVariableKey('line-blur-filter')
 
 export class LineElement {
   readonly element: HTMLDivElement
@@ -16,6 +18,7 @@ export class LineElement {
   private active?: boolean
   private played?: boolean
   private current?: boolean
+  private blur = 0
 
   constructor(
     document: Document,
@@ -23,16 +26,17 @@ export class LineElement {
     index: number,
     display: ContentDisplay,
     interactions: LineInteractions,
+    onActiveChange: () => void,
   ) {
     this.element = document.createElement('div')
     this.element.className = buildClassName('wrapper')
 
-    this.main = new LineContentElement(document, line, index, display, interactions)
+    this.main = new LineContentElement(document, line, index, display, interactions, onActiveChange)
     this.element.appendChild(this.main.element)
 
     if (line.type !== EnrichedLineType.INSTRUMENTAL) {
       for (const background of line.backgrounds) {
-        const content = new LineContentElement(document, background, index, display, interactions, true)
+        const content = new LineContentElement(document, background, index, display, interactions, onActiveChange, true)
         this.backgrounds.push(content)
         this.element.appendChild(content.element)
       }
@@ -57,6 +61,29 @@ export class LineElement {
    */
   get timeCues(): TimeCue[] {
     return [...this.main.timeCues, ...this.backgrounds.flatMap((background) => background.timeCues)]
+  }
+
+  /**
+   * Keeps the whole row clear while its main text or any background source is highlighted.
+   */
+  get isFocused(): boolean {
+    return this.main.isActive || this.backgrounds.some((background) => background.isActive)
+  }
+
+  /**
+   * Updates the row filter only when its target radius changes, releasing it at zero.
+   */
+  updateBlur(radius: number) {
+    if (radius === this.blur) {
+      return
+    }
+
+    this.blur = radius
+    if (radius > 0) {
+      this.element.style.setProperty(BLUR_FILTER, `blur(${radius}px)`)
+    } else {
+      this.element.style.removeProperty(BLUR_FILTER)
+    }
   }
 
   /**
