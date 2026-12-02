@@ -44,6 +44,12 @@
   font-size: build-line-variable('line-normal-base-font-size', 30px);
   font-family: build-line-variable('line-normal-base-font-family', inherit);
   font-weight: build-line-variable('line-normal-base-font-weight', 500);
+
+  @each $position in left, center, right {
+    &[position='#{$position}'] {
+      text-align: $position;
+    }
+  }
 }
 
 .#{build-class-name('wrapper')} > .#{build-class-name('background')} {

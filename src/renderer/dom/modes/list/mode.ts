@@ -6,7 +6,7 @@ import type { ListModeConfigRequired } from './config'
 
 import { TimingLevel } from '@gondola-lyrics/model/common'
 
-import { buildClassName, buildLineVariableKey } from '@root/renderer/dom/css'
+import { buildClassName } from '@root/renderer/dom/css'
 import { LineElement } from '@root/renderer/dom/components/line'
 import { resolveContentDisplay } from '@root/renderer/dom/components/line/content'
 import { RenderTimeline } from '@root/renderer/dom/timeline'
@@ -15,8 +15,6 @@ import { DEFAULT } from './config'
 import { ListLayout } from './layout'
 import { ListScroll } from './scroll'
 import { LAYOUT_STYLE_KEYS, buildListStyle } from './style'
-
-const LINE_POSITION = buildLineVariableKey('line-position')
 
 export class ListMode implements RenderMode {
   private readonly element: HTMLDivElement
@@ -133,10 +131,8 @@ export class ListMode implements RenderMode {
       return
     }
 
-    this.content.style.textAlign = align
     for (const line of this.lines) {
       line.element.setAttribute('position', align)
-      line.element.style.setProperty(LINE_POSITION, align)
     }
     this.alignment = align
   }
