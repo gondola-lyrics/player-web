@@ -36,6 +36,8 @@ export class WordElement {
 
     this.wipe = document.createElement('span')
     this.wipe.className = buildClassName('wipe')
+    // Host reset styles must not subtract mask padding from the text's available width.
+    this.wipe.style.boxSizing = 'content-box'
     this.word = document.createElement('span')
     this.word.className = buildClassName('word')
 

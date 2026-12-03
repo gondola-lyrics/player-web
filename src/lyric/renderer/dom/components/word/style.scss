@@ -30,6 +30,9 @@
     vertical-align: top;
     max-inline-size: 100%;
     min-inline-size: 0;
+    // Glyph ink can extend past its advance width without taking extra layout space.
+    padding-inline: 0.25em;
+    margin-inline: -0.25em;
     mask-mode: alpha;
     mask-repeat: no-repeat;
   }

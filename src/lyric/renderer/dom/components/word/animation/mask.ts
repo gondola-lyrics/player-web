@@ -34,6 +34,7 @@ interface MaskLayer {
 interface MaskGeometry {
   width: number
   feather: number
+  padding: number
   layers: MaskLayer[]
 }
 
@@ -134,9 +135,11 @@ const buildMaskLayers = (rows: readonly WordRect[], width: number, height: numbe
 
 const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
   const style = wipe.ownerDocument.defaultView?.getComputedStyle(wipe)
-  const width = Math.ceil(Number.parseFloat(style?.width ?? '') || wipe.clientWidth)
+  const width = Math.ceil(Number.parseFloat(style?.width ?? '') || word.clientWidth)
   const height = word.clientHeight
-  const single: MaskGeometry = { width, feather: height * 0.5, layers: [] }
+
+  const padding = Number.parseFloat(style?.paddingLeft ?? '') || 0
+  const single: MaskGeometry = { width, feather: height * 0.5, padding, layers: [] }
   if (width === 0 || height === 0) {
     return single
   }
@@ -146,11 +149,11 @@ const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
     return single
   }
 
-  const padding = (wipe.clientHeight - height) / 2
-  const layers = buildMaskLayers(rows, width, height, padding)
+  const paddingBlock = (wipe.clientHeight - height) / 2
+  const layers = buildMaskLayers(rows, width, height, paddingBlock)
   // Treat wrapped rows as one sweep so the highlight continues across line breaks.
   const virtualWidth = layers.reduce((sum, layer) => sum + layer.width, 0)
-  return { width: virtualWidth, feather: (height / layers.length) * 0.5, layers }
+  return { width: virtualWidth, feather: (height / layers.length) * 0.5, padding, layers }
 }
 
 const sampleLineTime = (time: number, lineTime?: TimeRange): number => {
@@ -172,16 +175,17 @@ const applyGeometry = (part: MaskPart, geometry: MaskGeometry) => {
     return
   }
 
-  const { width, feather, layers } = geometry
+  const { width, feather, padding, layers } = geometry
   part.wipe.classList.add(MASKED_CLASS)
   const style = part.wipe.style
   if (layers.length === 0) {
-    style.maskImage = maskGradient(width, feather)
-    // Use the same pixel width for sizing and movement so fractional layouts stay covered.
-    style.maskSize = `${2 * width + feather}px 100%`
+    const expandedWidth = width + padding
+    style.maskImage = maskGradient(expandedWidth, feather)
+    // Extend both solid-color ends without shifting the sweep over the text.
+    style.maskSize = `${2 * expandedWidth + feather}px 100%`
   } else {
-    style.maskImage = layers.map((layer) => maskGradient(layer.width, feather)).join(', ')
-    style.maskSize = layers.map((layer) => `${2 * layer.width + feather}px ${layer.height}px`).join(', ')
+    style.maskImage = layers.map((layer) => maskGradient(layer.width + padding, feather)).join(', ')
+    style.maskSize = layers.map((layer) => `${2 * (layer.width + padding) + feather}px ${layer.height}px`).join(', ')
   }
 }
 
