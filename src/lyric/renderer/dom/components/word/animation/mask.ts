@@ -133,7 +133,8 @@ const buildMaskLayers = (rows: readonly WordRect[], width: number, height: numbe
 }
 
 const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
-  const width = wipe.clientWidth
+  const style = wipe.ownerDocument.defaultView?.getComputedStyle(wipe)
+  const width = Math.ceil(Number.parseFloat(style?.width ?? '') || wipe.clientWidth)
   const height = word.clientHeight
   const single: MaskGeometry = { width, feather: height * 0.5, layers: [] }
   if (width === 0 || height === 0) {
@@ -176,7 +177,8 @@ const applyGeometry = (part: MaskPart, geometry: MaskGeometry) => {
   const style = part.wipe.style
   if (layers.length === 0) {
     style.maskImage = maskGradient(width, feather)
-    style.maskSize = `${(2 + feather / width) * 100}% 100%`
+    // Use the same pixel width for sizing and movement so fractional layouts stay covered.
+    style.maskSize = `${2 * width + feather}px 100%`
   } else {
     style.maskImage = layers.map((layer) => maskGradient(layer.width, feather)).join(', ')
     style.maskSize = layers.map((layer) => `${2 * layer.width + feather}px ${layer.height}px`).join(', ')
