@@ -110,9 +110,9 @@ export class LineElement {
     }
 
     this.main.updateState(active, lyricTime, playing, timeChanged)
-    // Background vocals become active on their own timing even when their row is highlighted.
+    // Background vocals keep their own start but share the main line's release.
     for (const background of this.backgrounds) {
-      background.updateState(false, lyricTime, playing, timeChanged)
+      background.updateState(!played, lyricTime, playing, timeChanged)
     }
   }
 

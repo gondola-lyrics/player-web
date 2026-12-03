@@ -50,7 +50,7 @@ export interface ContentStyle {
     weight?: number
   }
   /**
-   * Appearance for each playback state, evaluated separately for main lyrics and background vocals.
+   * Playback-state appearance for main lyrics and background vocals.
    */
   states?: {
     /**
@@ -62,7 +62,7 @@ export interface ContentStyle {
      */
     active?: LineStateStyle
     /**
-     * Appearance after a source finishes, with a default opacity of 0.4.
+     * Appearance after a source finishes and its main line is played, with a default opacity of 0.4.
      * During manual browsing, played text uses the normal style.
      */
     played?: LineStateStyle

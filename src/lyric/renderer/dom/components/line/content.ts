@@ -48,7 +48,7 @@ export class LineContentElement {
   private readonly text: HTMLDivElement | null
   private readonly cues: TimeCue[] = []
   private words?: TimedWords | null
-  private active = false
+  private heldActive = false
   private lyricTime = -Infinity
   private playing = false
   private renderedActive?: boolean
@@ -101,7 +101,8 @@ export class LineContentElement {
   }
 
   private syncState(timeChanged = false) {
-    const active = this.active || isTimeInTimeRange(this.line.time, this.lyricTime)
+    const held = this.heldActive && (!this.background || this.lyricTime >= (this.line.time?.start ?? Infinity))
+    const active = held || isTimeInTimeRange(this.line.time, this.lyricTime)
     const played = !active && this.lyricTime >= (this.line.time?.end ?? Infinity)
     this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
 
@@ -193,10 +194,11 @@ export class LineContentElement {
   }
 
   /**
-   * Combines list activation with the source's own timing using lyric time in milliseconds.
+   * Combines a display hold with the source's own timing using lyric time in milliseconds.
+   * Background holds apply only after the source starts.
    */
-  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
-    this.active = active
+  updateState(heldActive: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+    this.heldActive = heldActive
     this.lyricTime = lyricTime
     this.playing = playing
     this.syncState(timeChanged)
