@@ -106,7 +106,7 @@ export class ListMode implements RenderMode {
   }
 
   private updateStyle(changes: RenderChanges<LyricDomRendererConfigKeys>) {
-    if (this.styleInitialized && !changes.config.has('common.content.style') && !changes.config.has('modes.list.content.style')) {
+    if (this.styleInitialized && !changes.config.has('common.content') && !changes.config.has('modes.list.content')) {
       return
     }
 
@@ -123,17 +123,12 @@ export class ListMode implements RenderMode {
     let timeCuesChanged = changes.lyric
     if (changes.lyric) {
       this.rebuildLines()
-    } else if (
-      changes.config.has('common.content.unit') ||
-      changes.config.has('modes.list.content.unit') ||
-      changes.config.has('common.content.word') ||
-      changes.config.has('modes.list.content.word')
-    ) {
+    } else if (changes.config.has('common.content') || changes.config.has('modes.list.content')) {
       const display = resolveContentDisplay(this.context.config, 'list')
       for (const line of this.lines) {
         const changed = line.updateConfig(display)
-        this.layoutDirty ||= changed
-        timeCuesChanged ||= changed
+        this.layoutDirty ||= changed.layout
+        timeCuesChanged ||= changed.timeCues
       }
     }
 

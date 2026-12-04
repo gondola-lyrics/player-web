@@ -3,13 +3,17 @@ import type { WordEffects } from '@root/lyric/renderer/dom/components/word/confi
 import type { LyricDomRendererConfigManager, LyricDomRendererMode } from '@root/lyric/renderer/dom/config'
 import type { LyricDomRendererEventMap } from '@root/lyric/renderer/dom/events'
 import type { TimeCue } from '@root/lyric/renderer/dom/timeline'
-import type { ContentUnit } from './config'
+import type { AnnotationConfig } from './annotation/config'
+import type { ContentSlot, ContentUnit } from './config'
 
 import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
 
 import { buildClassName } from '@root/lyric/renderer/dom/css'
 import { TimedWords } from '@root/lyric/renderer/dom/components/word'
+
+import { AnnotationElement, resolveAnnotationText } from './annotation'
+import { DEFAULT_SORT } from './config'
 
 export interface LineInteractions {
   click: LyricDomRendererEventMap['line-click']
@@ -21,7 +25,19 @@ export interface ContentDisplay {
    * Preferred display unit, with whole-line text as the fallback for sources without word data.
    */
   unit: ContentUnit
+  sort: readonly ContentSlot[]
+  annotation: AnnotationConfig
   effects: WordEffects
+}
+
+export interface ContentChanges {
+  layout: boolean
+  timeCues: boolean
+}
+
+const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
+  const slots = new Set(sort.filter((slot) => DEFAULT_SORT.includes(slot)))
+  return [...slots, ...DEFAULT_SORT.filter((slot) => !slots.has(slot))]
 }
 
 /**
@@ -30,6 +46,19 @@ export interface ContentDisplay {
 export const resolveContentDisplay = (config: LyricDomRendererConfigManager, mode: LyricDomRendererMode): ContentDisplay => {
   return {
     unit: config.resolve(`modes.${mode}.content.unit`, 'common.content.unit'),
+    sort: resolveSort(config.resolve(`modes.${mode}.content.sort`, 'common.content.sort')),
+    annotation: {
+      enabled: config.resolve(`modes.${mode}.content.annotation.enabled`, 'common.content.annotation.enabled'),
+      roman: {
+        enabled: config.resolve(`modes.${mode}.content.annotation.roman.enabled`, 'common.content.annotation.roman.enabled'),
+        language: config.resolve(`modes.${mode}.content.annotation.roman.language`, 'common.content.annotation.roman.language'),
+        scheme: config.resolve(`modes.${mode}.content.annotation.roman.scheme`, 'common.content.annotation.roman.scheme'),
+      },
+      translate: {
+        enabled: config.resolve(`modes.${mode}.content.annotation.translate.enabled`, 'common.content.annotation.translate.enabled'),
+        language: config.resolve(`modes.${mode}.content.annotation.translate.language`, 'common.content.annotation.translate.language'),
+      },
+    },
     effects: {
       mask: config.resolve(`modes.${mode}.content.word.mask.enabled`, 'common.content.word.mask.enabled'),
       float: {
@@ -47,6 +76,7 @@ export class LineContentElement {
 
   private readonly text: HTMLDivElement | null
   private readonly cues: TimeCue[] = []
+  private readonly annotations = new Map<'roman' | 'translate', AnnotationElement>()
   private words?: TimedWords | null
   private heldActive = false
   private lyricTime = -Infinity
@@ -141,10 +171,7 @@ export class LineContentElement {
     this.interactions.contextMenu(this.line, this.index, event)
   }
 
-  /**
-   * Returns true when the text representation or timed word effects were rebuilt.
-   */
-  updateConfig({ unit, effects }: ContentDisplay): boolean {
+  private updateText({ unit, effects }: ContentDisplay): boolean {
     if (!this.text) {
       return false
     }
@@ -177,6 +204,53 @@ export class LineContentElement {
     }
 
     return true
+  }
+
+  /**
+   * Updates annotation rows independently of timed words and reports layout and timeline changes separately.
+   */
+  updateConfig(display: ContentDisplay): ContentChanges {
+    const timeCues = this.updateText(display)
+    let layout = timeCues
+    if (!this.text) {
+      return { layout, timeCues }
+    }
+
+    for (const kind of ['roman', 'translate'] as const) {
+      const content = resolveAnnotationText(this.line.annotation, kind, display.annotation)
+      let row = this.annotations.get(kind)
+      if (!content) {
+        if (row) {
+          row.dispose()
+          this.annotations.delete(kind)
+          layout = true
+        }
+        continue
+      }
+
+      if (!row) {
+        row = new AnnotationElement(this.element.ownerDocument, kind)
+        this.annotations.set(kind, row)
+      }
+      const changed = row.update(content)
+      layout ||= changed
+    }
+
+    let index = 0
+    for (const slot of display.sort) {
+      const element = slot === 'main' ? this.text : this.annotations.get(slot)?.element
+      if (element) {
+        const current = this.element.children[index] ?? null
+        if (current !== element) {
+          this.element.insertBefore(element, current)
+          // Equal-height reorders still move the main text's scroll anchor.
+          layout = true
+        }
+        index++
+      }
+    }
+
+    return { layout, timeCues }
   }
 
   /**
@@ -230,6 +304,10 @@ export class LineContentElement {
     this.element.removeEventListener('contextmenu', this.handleContextMenu)
     this.words?.dispose()
     this.words = null
+    for (const annotation of this.annotations.values()) {
+      annotation.dispose()
+    }
+    this.annotations.clear()
     this.cues.length = 0
     this.element.remove()
   }

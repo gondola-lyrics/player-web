@@ -1,6 +1,6 @@
 import type { EnrichedLine } from '@gondola-lyrics/model/enriched'
 import type { TimeCue } from '@root/lyric/renderer/dom/timeline'
-import type { ContentDisplay, LineInteractions } from './content'
+import type { ContentChanges, ContentDisplay, LineInteractions } from './content'
 
 import { EnrichedLineType } from '@gondola-lyrics/model/enriched'
 
@@ -44,16 +44,17 @@ export class LineElement {
   }
 
   /**
-   * Returns true when any source needs new measurements and time cues.
+   * Combines layout and timeline changes from the main source and all backgrounds.
    */
-  updateConfig(display: ContentDisplay): boolean {
-    let contentChanged = this.main.updateConfig(display)
+  updateConfig(display: ContentDisplay): ContentChanges {
+    const changes = this.main.updateConfig(display)
     for (const background of this.backgrounds) {
       const changed = background.updateConfig(display)
-      contentChanged ||= changed
+      changes.layout ||= changed.layout
+      changes.timeCues ||= changed.timeCues
     }
 
-    return contentChanged
+    return changes
   }
 
   /**

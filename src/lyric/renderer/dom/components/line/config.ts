@@ -1,9 +1,14 @@
 import type { DeepRequired } from '@root/utils'
+import type { AnnotationConfig } from './annotation/config'
 import type { WordConfig } from '../word/config'
 
+import { DEFAULT as ANNOTATION_DEFAULT } from './annotation/config'
 import { DEFAULT as WORD_DEFAULT } from '../word/config'
 
 export type ContentUnit = 'line' | 'word'
+export type ContentSlot = 'main' | 'roman' | 'translate'
+
+export const DEFAULT_SORT: readonly ContentSlot[] = Object.freeze(['roman', 'main', 'translate'])
 
 /**
  * Text appearance for one playback state.
@@ -81,6 +86,13 @@ export interface ContentConfig {
    */
   unit?: ContentUnit
   /**
+   * Top-to-bottom order of main text and whole-line annotations, independent of visibility.
+   * Duplicate and unknown slots are ignored; omitted slots follow in default order.
+   *
+   * @default ['roman', 'main', 'translate']
+   */
+  sort?: readonly ContentSlot[]
+  /**
    * Typography and playback-state appearance for lyric text.
    */
   style?: ContentStyle
@@ -88,12 +100,17 @@ export interface ContentConfig {
    * Effects applied to timed segments when `unit` is `'word'`.
    */
   word?: WordConfig
+  /**
+   * Whole-line annotation visibility, language preferences, and appearance.
+   */
+  annotation?: AnnotationConfig
 }
 
 export type ContentConfigRequired = DeepRequired<ContentConfig>
 
 export const DEFAULT: ContentConfigRequired = Object.freeze({
   unit: 'word',
+  sort: DEFAULT_SORT,
   style: Object.freeze({
     font: Object.freeze({ size: 30, family: '', weight: 500 }),
     states: Object.freeze({
@@ -103,4 +120,5 @@ export const DEFAULT: ContentConfigRequired = Object.freeze({
     }),
   }),
   word: WORD_DEFAULT,
+  annotation: ANNOTATION_DEFAULT,
 })

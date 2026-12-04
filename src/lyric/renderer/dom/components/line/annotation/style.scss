@@ -1,0 +1,26 @@
+@use '@root/lyric/renderer/dom/components/common.scss' as *;
+
+.#{build-class-name('normal')} > .#{build-class-name('annotation')} {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  transition: opacity 0.6s ease;
+}
+
+@each $kind in roman, translate {
+  .#{build-class-name('normal')} {
+    > .#{build-class-name('annotation-#{$kind}')} {
+      @include apply-line-font('annotation-#{$kind}');
+      @include apply-line-style('annotation-#{$kind}', currentColor, 0.6);
+    }
+
+    &[played]:not([scrolling] [played]) > .#{build-class-name('annotation-#{$kind}')} {
+      @include apply-line-style('annotation-#{$kind}-played', currentColor, 0.4);
+    }
+
+    &[active] > .#{build-class-name('annotation-#{$kind}')} {
+      @include apply-line-style('annotation-#{$kind}-active', currentColor, 1);
+      transition-duration: 0s;
+    }
+  }
+}
