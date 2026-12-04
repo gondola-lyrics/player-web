@@ -1,6 +1,7 @@
 import { CSS_NAMESPACE, INSTANCE_ID_ATTRIBUTE, buildClassName } from './css'
 
 import annotation from './components/line/annotation/style.scss?inline'
+import background from './components/line/background/style.scss?inline'
 import line from './components/line/style.scss?inline'
 import list from './modes/list/style.scss?inline'
 import renderer from './style.scss?inline'
@@ -8,7 +9,7 @@ import word from './components/word/style.scss?inline'
 
 type StyleRoot = Document | ShadowRoot
 
-const STYLES = `@layer ${CSS_NAMESPACE} {\n${[renderer, line, annotation, word, list].join('\n')}\n}`
+const STYLES = `@layer ${CSS_NAMESPACE} {\n${[renderer, line, annotation, background, word, list].join('\n')}\n}`
 
 const sheets = new WeakMap<Document, CSSStyleSheet>()
 const roots = new WeakMap<StyleRoot, { document: Document; sheet: CSSStyleSheet; users: number }>()

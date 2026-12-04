@@ -30,7 +30,11 @@ export class ListMode implements RenderMode {
   private alignment?: ListModeConfigRequired['layout']['align']
   private styleInitialized = false
   private layoutDirty = true
+  private positionsDirty = true
+  private positionDelay = 0
+  private backgroundsDirty = true
   private blurDirty = true
+  private viewportHeight = 0
   private following = false
   private isDisposed = false
 
@@ -60,6 +64,7 @@ export class ListMode implements RenderMode {
 
   private handleActiveChange = () => {
     this.blurDirty = true
+    this.backgroundsDirty = true
   }
 
   private rebuildLines() {
@@ -159,25 +164,62 @@ export class ListMode implements RenderMode {
     }
   }
 
-  private updateLayout(changes: RenderChanges<LyricDomRendererConfigKeys>, list: ListModeConfigRequired, follow: boolean) {
-    const height = this.element.clientHeight
+  private updateBackgrounds(immediate = false) {
+    const showAll = !this.following || this.scroll.isBrowsing
+    for (const line of this.lines) {
+      const changed = line.updateBackground(showAll, immediate)
+      if (changed) {
+        this.positionsDirty = true
+        this.positionDelay = Math.max(this.positionDelay, line.backgroundExitDelay)
+      }
+    }
+    this.backgroundsDirty = false
+  }
+
+  private positionLines(immediate = false) {
+    const list = this.context.config.current.modes.list
+    if (this.positionsDirty) {
+      const gap = Number.isFinite(list.layout.gap) ? Math.max(0, list.layout.gap) : DEFAULT.layout.gap
+      this.layout.arrange(gap)
+      this.positionsDirty = false
+    }
+
+    this.layout.position(this.scroll.index, this.viewportHeight, list.scroll, {
+      follow: this.following,
+      browsing: this.scroll.isBrowsing,
+      immediate,
+      delay: this.positionDelay,
+    })
+    this.positionDelay = 0
+  }
+
+  private updateLayout(changes: RenderChanges<LyricDomRendererConfigKeys>) {
     const layoutChanged = this.layoutDirty || changes.size || changes.config.has('modes.list.layout')
     if (layoutChanged) {
+      this.viewportHeight = this.element.clientHeight
       for (const line of this.lines) {
         line.measureWords()
       }
 
-      const gap = Number.isFinite(list.layout.gap) ? Math.max(0, list.layout.gap) : DEFAULT.layout.gap
-      this.layout.measure(this.lines, gap)
-      this.layoutDirty = height === 0
+      this.layout.measure(this.lines)
+      this.layoutDirty = this.viewportHeight === 0
+      this.positionsDirty = true
     }
 
-    const anchorChanged = changes.config.has('modes.list.scroll.anchor') || changes.config.has('modes.list.scroll.follow')
-    this.layout.position(this.scroll.index, height, list.scroll, {
-      follow,
-      browsing: this.scroll.isBrowsing,
-      immediate: layoutChanged || anchorChanged,
-    })
+    const isChangeAnchor = changes.config.has('modes.list.scroll.anchor') || changes.config.has('modes.list.scroll.follow')
+    const isChangeBackground =
+      changes.config.has('common.content.background.collapse.transition') || changes.config.has('modes.list.content.background.collapse.transition')
+    const isEnableBackgroundCollapseTransition =
+      this.context.config.resolve(
+        'modes.list.content.background.collapse.transition.enabled',
+        'common.content.background.collapse.transition.enabled',
+      ) ||
+      this.context.config.resolve(
+        'modes.list.content.background.collapse.transition.exit.duration',
+        'common.content.background.collapse.transition.exit.duration',
+      ) <= 0
+    const isStopBackground = isChangeBackground && isEnableBackgroundCollapseTransition
+    this.positionLines(layoutChanged || isChangeAnchor || changes.time || isStopBackground)
   }
 
   private updateBlur(immediate = false) {
@@ -210,13 +252,20 @@ export class ListMode implements RenderMode {
     this.scroll.update(activeIndex, this.lines.length, list.scroll.resume)
     this.updateAlignment(list.layout.align)
     this.updateLineState(activeIndexes, currentIndexes, changes.time)
-    this.updateLayout(changes, list, follow)
+    this.updateBackgrounds(changes.lyric || changes.time || changes.size || this.layoutDirty || changes.config.has('modes.list.layout'))
+    this.updateLayout(changes)
     this.updateBlur(changes.lyric || changes.time)
     this.timeline.sync()
   }
 
   updateTime(lyricTime: number): number {
     const next = this.timeline.updateTime(lyricTime, this.context.player.currentPlaying)
+    if (this.backgroundsDirty) {
+      this.updateBackgrounds()
+      if (this.positionsDirty) {
+        this.positionLines()
+      }
+    }
     if (this.blurDirty) {
       this.updateBlur()
     }

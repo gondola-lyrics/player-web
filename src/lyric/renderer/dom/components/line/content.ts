@@ -4,6 +4,7 @@ import type { LyricDomRendererConfigManager, LyricDomRendererMode } from '@root/
 import type { LyricDomRendererEventMap } from '@root/lyric/renderer/dom/events'
 import type { TimeCue } from '@root/lyric/renderer/dom/timeline'
 import type { AnnotationConfig } from './annotation/config'
+import type { BackgroundConfigRequired } from './background/config'
 import type { ContentSlot, ContentUnit } from './config'
 
 import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
@@ -27,6 +28,7 @@ export interface ContentDisplay {
   unit: ContentUnit
   sort: readonly ContentSlot[]
   annotation: AnnotationConfig
+  background: BackgroundConfigRequired
   effects: WordEffects
 }
 
@@ -47,6 +49,37 @@ export const resolveContentDisplay = (config: LyricDomRendererConfigManager, mod
   return {
     unit: config.resolve(`modes.${mode}.content.unit`, 'common.content.unit'),
     sort: resolveSort(config.resolve(`modes.${mode}.content.sort`, 'common.content.sort')),
+    background: {
+      collapse: {
+        enabled: config.resolve(`modes.${mode}.content.background.collapse.enabled`, 'common.content.background.collapse.enabled'),
+        transition: {
+          enabled: config.resolve(
+            `modes.${mode}.content.background.collapse.transition.enabled`,
+            'common.content.background.collapse.transition.enabled',
+          ),
+          enter: {
+            duration: config.resolve(
+              `modes.${mode}.content.background.collapse.transition.enter.duration`,
+              'common.content.background.collapse.transition.enter.duration',
+            ),
+            easing: config.resolve(
+              `modes.${mode}.content.background.collapse.transition.enter.easing`,
+              'common.content.background.collapse.transition.enter.easing',
+            ),
+          },
+          exit: {
+            duration: config.resolve(
+              `modes.${mode}.content.background.collapse.transition.exit.duration`,
+              'common.content.background.collapse.transition.exit.duration',
+            ),
+            easing: config.resolve(
+              `modes.${mode}.content.background.collapse.transition.exit.easing`,
+              'common.content.background.collapse.transition.exit.easing',
+            ),
+          },
+        },
+      },
+    },
     annotation: {
       enabled: config.resolve(`modes.${mode}.content.annotation.enabled`, 'common.content.annotation.enabled'),
       roman: {

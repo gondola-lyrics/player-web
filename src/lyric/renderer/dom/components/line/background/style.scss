@@ -1,0 +1,59 @@
+@use '@root/lyric/renderer/dom/css.scss' as *;
+
+.#{build-class-name('background-group')} {
+  display: flex;
+  flex-direction: column;
+  row-gap: 8px;
+  padding-block-start: 12px;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  // Keep the hidden pose beneath the main content, including the scaled top padding.
+  transform: translate3d(0, max(-60%, -10px), 0) scale(0.9);
+  transform-origin: left top;
+  // Keep the text raster on the same layer when the scale transition finishes at a fractional position.
+  will-change: transform, opacity;
+  transition: none;
+
+  > .#{build-class-name('background')} {
+    font-size: 0.75em;
+  }
+
+  &[expanded] {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &[animatable] {
+      $duration: build-line-variable('line-background-exit-duration', 420ms);
+      $easing: build-line-variable('line-background-exit-easing', cubic-bezier(0.333333, 0, 0.666667, 0.333333));
+      $fade: build-line-variable('line-background-exit-fade', 273ms);
+
+      // Fade before the accelerating return reaches the main line's edge.
+      transition:
+        transform $duration $easing,
+        opacity $fade ease-out,
+        visibility 0s linear $fade;
+
+      &[expanded] {
+        $duration: build-line-variable('line-background-enter-duration', 550ms);
+        $easing: build-line-variable('line-background-enter-easing', cubic-bezier(0.16, 1, 0.3, 1));
+
+        transition:
+          transform $duration $easing,
+          opacity $duration $easing,
+          visibility 0s;
+      }
+    }
+  }
+}
+
+@each $position in left, center, right {
+  .#{build-class-name('wrapper')}[position='#{$position}'] > .#{build-class-name('background-group')} {
+    transform-origin: $position top;
+  }
+}

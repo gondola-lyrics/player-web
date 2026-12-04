@@ -1,8 +1,10 @@
 import type { DeepRequired } from '@root/utils'
 import type { AnnotationConfig } from './annotation/config'
+import type { BackgroundConfig } from './background/config'
 import type { WordConfig } from '../word/config'
 
 import { DEFAULT as ANNOTATION_DEFAULT } from './annotation/config'
+import { DEFAULT as BACKGROUND_DEFAULT } from './background/config'
 import { DEFAULT as WORD_DEFAULT } from '../word/config'
 
 export type ContentUnit = 'line' | 'word'
@@ -104,6 +106,10 @@ export interface ContentConfig {
    * Whole-line annotation visibility, language preferences, and appearance.
    */
   annotation?: AnnotationConfig
+  /**
+   * Group collapsing and motion for background vocals and their annotation rows.
+   */
+  background?: BackgroundConfig
 }
 
 export type ContentConfigRequired = DeepRequired<ContentConfig>
@@ -121,4 +127,5 @@ export const DEFAULT: ContentConfigRequired = Object.freeze({
   }),
   word: WORD_DEFAULT,
   annotation: ANNOTATION_DEFAULT,
+  background: BACKGROUND_DEFAULT,
 })

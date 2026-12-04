@@ -11,9 +11,14 @@ const LINE_ANIMATION_DELAY = buildLineVariableKey('line-animation-delay')
 const BROWSE_DURATION = 200
 
 interface RowPosition {
+  line: LineElement
   element: HTMLElement
+  height: number
+  backgroundHeight: number
+  anchorY: number
   top: number
   anchor: number
+  renderedY?: number
 }
 
 interface PositionOptions {
@@ -26,24 +31,34 @@ interface PositionOptions {
    */
   browsing: boolean
   immediate: boolean
+  delay: number
 }
 
 export class ListLayout {
   private rows: RowPosition[] = []
   private height = 0
   private offset: number | undefined
+  private delayUntil = 0
 
   constructor(private readonly content: HTMLElement) {}
 
   private updateAnimation(config: ListModeConfigRequired['scroll']['animation'], options: PositionOptions) {
-    const animate = !options.immediate && config.enabled && config.duration > 0
+    const now = performance.now()
+    if (options.immediate) {
+      this.delayUntil = 0
+    } else if (options.delay > 0) {
+      this.delayUntil = Math.max(this.delayUntil, now + options.delay)
+    }
+
+    const scrollAnimation = config.enabled && config.duration > 0
+    const duration = scrollAnimation ? (options.browsing ? BROWSE_DURATION : config.duration) : 0
+    // Pausing playback must not release a pending fade when scroll transitions are disabled.
+    const delay = Math.max(0, this.delayUntil - now, scrollAnimation && !options.browsing ? config.uniform.delay : 0)
+    const animate = !options.immediate && (duration > 0 || delay > 0)
     this.content.toggleAttribute('animatable', animate)
     if (!animate) {
       return
     }
-
-    const duration = options.browsing ? BROWSE_DURATION : config.duration
-    const delay = options.browsing ? 0 : config.uniform.delay
 
     this.content.style.setProperty(SCROLL_EASING, config.easing)
     this.content.style.setProperty(LINE_ANIMATION_DURATION, `${duration}ms`)
@@ -51,18 +66,26 @@ export class ListLayout {
   }
 
   /**
-   * Measures natural row heights and anchors with the given gap in CSS pixels.
+   * Caches natural dimensions independently of background visibility.
    */
-  measure(lines: readonly LineElement[], gap: number) {
-    let top = 0
+  measure(lines: readonly LineElement[]) {
     this.rows = lines.map((line) => {
-      const { height, anchorY } = line.measure()
-      const row = { element: line.element, top, anchor: top + anchorY }
-      top += height + gap
-      return row
+      return { line, element: line.element, ...line.measure(), top: 0, anchor: 0 }
     })
+  }
 
+  /**
+   * Repositions rows from cached dimensions without measuring text during background transitions.
+   */
+  arrange(gap: number) {
+    let top = 0
+    for (const row of this.rows) {
+      row.top = top
+      row.anchor = top + row.anchorY
+      top += row.height - (row.line.backgroundExpanded ? 0 : row.backgroundHeight) + gap
+    }
     this.height = Math.max(0, top - gap)
+    // Backgrounds can move later rows while the selected row's anchor stays unchanged.
     this.offset = undefined
   }
 
@@ -87,7 +110,11 @@ export class ListLayout {
 
     this.offset = offset
     for (const row of this.rows) {
-      row.element.style.transform = `translateY(${row.top + offset}px)`
+      const y = row.top + offset
+      if (y !== row.renderedY) {
+        row.element.style.transform = `translateY(${y}px)`
+        row.renderedY = y
+      }
     }
   }
 
@@ -95,5 +122,6 @@ export class ListLayout {
     this.rows = []
     this.height = 0
     this.offset = undefined
+    this.delayUntil = 0
   }
 }
