@@ -164,7 +164,7 @@ export class ListMode implements RenderMode {
     }
   }
 
-  private updateLayout(changes: RenderChanges<LyricDomRendererConfigKeys>, list: typeof DEFAULT, follow: boolean) {
+  private updateLayout(changes: RenderChanges<LyricDomRendererConfigKeys>, list: ListModeConfigRequired, follow: boolean) {
     const height = this.element.clientHeight
     const layoutChanged = this.layoutDirty || changes.size || changes.config.has('modes.list.layout')
     if (layoutChanged) {

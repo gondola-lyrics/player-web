@@ -90,7 +90,9 @@ export interface ContentConfig {
   word?: WordConfig
 }
 
-export const DEFAULT: DeepRequired<ContentConfig> = Object.freeze({
+export type ContentConfigRequired = DeepRequired<ContentConfig>
+
+export const DEFAULT: ContentConfigRequired = Object.freeze({
   unit: 'word',
   style: Object.freeze({
     font: Object.freeze({ size: 30, family: '', weight: 500 }),

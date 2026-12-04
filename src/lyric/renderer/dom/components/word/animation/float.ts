@@ -1,5 +1,5 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
-import type { WordFloatConfig } from '../config'
+import type { WordConfigRequired } from '../config'
 
 import { getTimeRangeDuration } from '@gondola-lyrics/model/common'
 
@@ -22,7 +22,7 @@ export class FloatAnimation {
     private readonly word: HTMLElement,
     range: TimeRange,
     block: TimeRange | undefined,
-    config: Readonly<Required<WordFloatConfig>>,
+    config: Readonly<WordConfigRequired['float']>,
   ) {
     const duration = getTimeRangeDuration(range) ?? 0
     this.duration = Number.isFinite(duration) ? Math.max(1000, duration) : 1000

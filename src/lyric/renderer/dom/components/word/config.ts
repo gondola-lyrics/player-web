@@ -48,13 +48,15 @@ export interface WordConfig {
   emphasis?: WordEffectConfig
 }
 
+export type WordConfigRequired = DeepRequired<WordConfig>
+
 export interface WordEffects {
   readonly mask: boolean
-  readonly float: Readonly<Required<WordFloatConfig>>
+  readonly float: Readonly<WordConfigRequired['float']>
   readonly emphasis: boolean
 }
 
-export const DEFAULT: DeepRequired<WordConfig> = Object.freeze({
+export const DEFAULT: WordConfigRequired = Object.freeze({
   mask: Object.freeze({ enabled: true }),
   float: Object.freeze({ enabled: true, from: 0, to: -2 }),
   emphasis: Object.freeze({ enabled: true }),

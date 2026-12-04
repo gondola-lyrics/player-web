@@ -1,3 +1,5 @@
+import type { ListModeConfigRequired } from './config'
+
 import { DEFAULT } from './config'
 
 const MAX_TIMEOUT = 2 ** 31 - 1
@@ -166,7 +168,7 @@ export class ListScroll {
    * Keeps the manual anchor during browsing and follows the active index otherwise.
    * An undefined active index suspends automatic following.
    */
-  update(activeIndex: number | undefined, lineCount: number, resume: typeof DEFAULT.scroll.resume) {
+  update(activeIndex: number | undefined, lineCount: number, resume: ListModeConfigRequired['scroll']['resume']) {
     this.syncDocument()
     const canFollow = activeIndex !== undefined
     const resumeChanged = canFollow !== this.canFollow || resume !== this.resume

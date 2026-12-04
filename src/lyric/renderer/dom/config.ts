@@ -38,19 +38,9 @@ export interface LyricDomRendererConfig {
 }
 
 /**
- * Renderer settings with defaults applied and mode content overrides kept optional.
+ * Required renderer configuration shape; inherited fields are resolved when consumed.
  */
-export type LyricDomRendererConfigRequired = DeepRequired<Omit<LyricDomRendererConfig, 'modes'>> & {
-  /**
-   * Mode settings with layout and scrolling defaults applied.
-   */
-  modes: {
-    /**
-     * List settings whose omitted content fields inherit from `common.content`.
-     */
-    list: typeof LIST_DEFAULT
-  }
-}
+export type LyricDomRendererConfigRequired = DeepRequired<LyricDomRendererConfig>
 
 /**
  * Dot-separated paths to renderer settings, including whole branches.

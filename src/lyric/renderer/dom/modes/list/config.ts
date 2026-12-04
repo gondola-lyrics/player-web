@@ -1,5 +1,5 @@
 import type { DeepRequired } from '@root/utils'
-import type { ContentConfig } from '@root/lyric/renderer/dom/components/line/config'
+import type { ContentConfig, ContentConfigRequired } from '@root/lyric/renderer/dom/components/line/config'
 
 /**
  * Blurs rows by their distance from the nearest highlighted main or background source.
@@ -161,15 +161,11 @@ export interface ListModeConfig {
   }
 }
 
-export type ListModeConfigRequired = DeepRequired<Omit<ListModeConfig, 'content'>> & {
-  /**
-   * Content overrides whose omitted fields inherit from `common.content`.
-   */
-  content: ContentConfig
-}
+export type ListModeConfigRequired = DeepRequired<ListModeConfig>
 
 export const DEFAULT: ListModeConfigRequired = Object.freeze({
-  content: Object.freeze({}),
+  // Keep overrides empty so per-field resolution can inherit shared settings.
+  content: Object.freeze({}) as ContentConfigRequired,
   layout: Object.freeze({ gap: 24, align: 'left' }),
   effect: Object.freeze({
     blur: Object.freeze({
