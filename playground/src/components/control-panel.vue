@@ -3,8 +3,8 @@ import type { useI18n } from '../composables/useI18n'
 import type { usePlayer } from '../composables/usePlayer'
 import type { useSettings } from '../composables/useSettings'
 
-import { NTabPane, NTabs } from 'naive-ui'
-import { nextTick } from 'vue'
+import { NTab, NTabs } from 'naive-ui'
+import { nextTick, ref, watch } from 'vue'
 
 import AudioPanel from './panels/audio-panel.vue'
 import LyricPanel from './panels/lyric-panel.vue'
@@ -16,8 +16,13 @@ defineProps<{
   i18n: ReturnType<typeof useI18n>
 }>()
 const tab = defineModel<string>('tab', { required: true })
+const settingsMounted = ref(tab.value === 'settings')
 
-const TABS = ['audio', 'lyric', 'settings'] as const
+watch(tab, (value) => {
+  settingsMounted.value ||= value === 'settings'
+})
+
+const TABS = ['resources', 'settings'] as const
 type PanelTab = (typeof TABS)[number]
 
 const navigate = async (event: KeyboardEvent, name: PanelTab) => {
@@ -73,43 +78,35 @@ const tabProps = (name: PanelTab) => {
       role="tablist"
       :aria-label="i18n.t('app.panel')"
       justify-content="space-evenly"
-      pane-class="panel-content"
-      pane-style="padding: 18px 18px 24px"
       @update:value="tab = $event"
     >
-      <NTabPane
-        id="panel-content-audio"
-        name="audio"
-        :tab="i18n.t('tabs.audio')"
-        :tab-props="tabProps('audio')"
+      <NTab v-for="name in TABS" :key="name" :name="name" v-bind="tabProps(name)">{{ i18n.t(`tabs.${name}`) }}</NTab>
+    </NTabs>
+    <div class="panel-pages">
+      <div
+        id="panel-content-resources"
+        class="panel-content"
+        :class="{ active: tab === 'resources' }"
+        :inert="tab !== 'resources'"
+        :aria-hidden="tab !== 'resources'"
         role="tabpanel"
-        aria-labelledby="panel-tab-audio"
-        display-directive="show"
+        aria-labelledby="panel-tab-resources"
       >
         <AudioPanel :player="player" :i18n="i18n" />
-      </NTabPane>
-      <NTabPane
-        id="panel-content-lyric"
-        name="lyric"
-        :tab="i18n.t('tabs.lyric')"
-        :tab-props="tabProps('lyric')"
-        role="tabpanel"
-        aria-labelledby="panel-tab-lyric"
-        display-directive="show"
-      >
         <LyricPanel :player="player" :i18n="i18n" />
-      </NTabPane>
-      <NTabPane
+      </div>
+      <div
+        v-if="settingsMounted"
         id="panel-content-settings"
-        name="settings"
-        :tab="i18n.t('tabs.settings')"
-        :tab-props="tabProps('settings')"
+        class="panel-content"
+        :class="{ active: tab === 'settings' }"
+        :inert="tab !== 'settings'"
+        :aria-hidden="tab !== 'settings'"
         role="tabpanel"
         aria-labelledby="panel-tab-settings"
-        display-directive="show"
       >
         <SettingsPanel :player="player" :settings="settings" :i18n="i18n" />
-      </NTabPane>
-    </NTabs>
+      </div>
+    </div>
   </div>
 </template>

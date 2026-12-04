@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NAlert, NButton, NConfigProvider, NGlobalStyle, NMessageProvider, NText, enUS, zhCN } from 'naive-ui'
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
 
 import { useI18n } from './composables/useI18n'
 import { usePlayer } from './composables/usePlayer'
@@ -17,8 +17,43 @@ const i18n = useI18n()
 const { t, locale } = i18n
 
 const orientation = window.matchMedia('(orientation: landscape)')
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const sidebar = useTemplateRef<HTMLElement>('sidebar')
 const panelOpen = ref(orientation.matches)
-const activeTab = ref('audio')
+const panelExpanded = ref(panelOpen.value)
+const panelMoving = ref(false)
+const activeTab = ref('resources')
+const panelMotion = computed(() => {
+  return {
+    moving: panelMoving.value,
+    opening: panelOpen.value && !panelExpanded.value,
+    closing: !panelOpen.value && panelExpanded.value,
+  }
+})
+
+const settlePanel = () => {
+  panelMoving.value = false
+  panelExpanded.value = panelOpen.value
+}
+
+watch(panelOpen, (open) => {
+  if (!open && sidebar.value?.contains(document.activeElement)) {
+    document.getElementById('player-panel-toggle')?.focus({ preventScroll: true })
+  }
+  if (reducedMotion.matches) {
+    settlePanel()
+  } else {
+    panelMoving.value = true
+  }
+})
+
+const finishPanelTransition = (event: TransitionEvent) => {
+  if (event.target === sidebar.value && event.propertyName === 'transform') {
+    // Keep word-mask measurements out of the opening frame and resize the lyric viewport only once.
+    settlePanel()
+  }
+}
+
 const storageAvailable = computed(() => {
   return player.storageAvailable.value && player.media.state.storageAvailable && settings.storageAvailable.value
 })
@@ -36,9 +71,13 @@ const togglePanel = () => {
 }
 
 orientation.addEventListener('change', handleOrientation)
+reducedMotion.addEventListener('change', settlePanel)
+window.addEventListener('resize', settlePanel)
 
 onScopeDispose(() => {
   orientation.removeEventListener('change', handleOrientation)
+  reducedMotion.removeEventListener('change', settlePanel)
+  window.removeEventListener('resize', settlePanel)
 })
 </script>
 
@@ -47,8 +86,15 @@ onScopeDispose(() => {
     <NGlobalStyle />
     <NMessageProvider>
       <div class="app-shell">
-        <div class="sidebar-region" :class="{ expanded: panelOpen }" :inert="!panelOpen" :aria-hidden="!panelOpen">
-          <aside id="player-sidebar" class="sidebar" :aria-label="t('app.panel')">
+        <div class="sidebar-region" :class="{ expanded: panelExpanded }" :inert="!panelOpen" :aria-hidden="!panelOpen">
+          <aside
+            id="player-sidebar"
+            ref="sidebar"
+            class="sidebar"
+            :class="{ open: panelOpen }"
+            :aria-label="t('app.panel')"
+            @transitionend="finishPanelTransition"
+          >
             <header class="sidebar-header">
               <NText strong class="wordmark">{{ t('app.title') }}</NText>
               <div class="sidebar-actions">
@@ -68,10 +114,10 @@ onScopeDispose(() => {
           </aside>
         </div>
         <main class="app-main">
-          <NAlert v-if="!storageAvailable" type="warning" :show-icon="false" class="storage-alert">
+          <NAlert v-if="!storageAvailable" type="warning" :show-icon="false" class="storage-alert" :class="panelMotion">
             {{ t('app.storage') }}
           </NAlert>
-          <LyricArea :player="player" :i18n="i18n" />
+          <LyricArea :player="player" :i18n="i18n" :class="panelMotion" />
           <Controls :player="player" :i18n="i18n" :panel-open="panelOpen" @toggle-panel="togglePanel" />
         </main>
       </div>

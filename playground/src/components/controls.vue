@@ -63,8 +63,9 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <footer class="playback-controls">
+  <footer class="playback-controls" :class="{ expanded: panelOpen }">
     <NButton
+      id="player-panel-toggle"
       text
       :type="panelOpen ? 'primary' : 'default'"
       circle
@@ -146,12 +147,22 @@ onScopeDispose(() => {
 
 <style scoped lang="scss">
 .playback-controls {
+  position: absolute;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex: none;
   align-items: center;
   gap: 12px;
-  height: 64px;
+  width: 100%;
+  height: var(--controls-height);
   padding: 0 16px;
+  background: var(--surface);
+  transition: width var(--panel-duration) var(--panel-easing);
+
+  &.expanded {
+    width: calc(100% - var(--panel-width));
+  }
 }
 
 .panel-toggle,
@@ -197,6 +208,18 @@ onScopeDispose(() => {
 .buffering {
   color: var(--muted);
   font-size: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playback-controls {
+    transition: none;
+  }
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  .playback-controls.expanded {
+    width: 100%;
+  }
 }
 
 @media (max-width: 640px) {

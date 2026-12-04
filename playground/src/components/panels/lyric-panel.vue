@@ -87,7 +87,8 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <section class="lyric-panel">
+  <section class="lyric-panel panel-section" aria-labelledby="lyric-heading">
+    <h2 id="lyric-heading" class="panel-heading">{{ i18n.t('lyric.title') }}</h2>
     <NForm label-placement="top" size="small">
       <NFormItem :label="i18n.t('lyric.format')">
         <NSelect :value="format" :options="formatOptions" @update:value="selectFormat" />
@@ -96,7 +97,7 @@ onScopeDispose(() => {
         <NInput
           v-model:value="text"
           type="textarea"
-          :autosize="{ minRows: 9, maxRows: 15 }"
+          :rows="9"
           placeholder=""
           :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.source') }"
           class="source-editor"
@@ -107,7 +108,7 @@ onScopeDispose(() => {
           <NInput
             v-model:value="translations"
             type="textarea"
-            :autosize="{ minRows: 4, maxRows: 8 }"
+            :rows="4"
             placeholder=""
             :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.translations') }"
             class="source-editor"
@@ -117,7 +118,7 @@ onScopeDispose(() => {
           <NInput
             v-model:value="romans"
             type="textarea"
-            :autosize="{ minRows: 4, maxRows: 8 }"
+            :rows="4"
             placeholder=""
             :input-props="{ spellcheck: false, 'aria-label': i18n.t('lyric.romans') }"
             class="source-editor"
@@ -162,7 +163,7 @@ onScopeDispose(() => {
       </div>
     </div>
     <section class="panel-section">
-      <h2 class="panel-heading">{{ i18n.t('parser.title') }}</h2>
+      <h3 class="panel-heading">{{ i18n.t('parser.title') }}</h3>
       <NForm label-placement="left" label-width="auto" size="small">
         <NFormItem v-if="format === 'ttml'" :label="i18n.t('parser.language')">
           <div>
