@@ -64,7 +64,16 @@ const pickOverrides = (current: object, defaults: object): Record<string, unknow
     if (Object.is(value, defaultValue)) {
       continue
     }
-    if (value !== null && typeof value === 'object' && defaultValue !== null && typeof defaultValue === 'object') {
+    if (Array.isArray(value)) {
+      // Orders are atomic config values; serializing array indices would lose them on restore.
+      if (
+        !Array.isArray(defaultValue) ||
+        value.length !== defaultValue.length ||
+        value.some((item, index) => !Object.is(item, defaultValue[index]))
+      ) {
+        entries.push([key, value])
+      }
+    } else if (value !== null && typeof value === 'object' && defaultValue !== null && typeof defaultValue === 'object') {
       const children = pickOverrides(value, defaultValue)
       if (Object.keys(children).length > 0) {
         entries.push([key, children])

@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import type { ContentSlot } from '@gondola-lyrics/player/lyric'
 import type { useI18n } from '../../composables/useI18n'
 import type { usePlayer } from '../../composables/usePlayer'
 import type { useSettings } from '../../composables/useSettings'
 
 import { NButton, NCollapse, NCollapseItem, NForm, NFormItem, NInput, NInputNumber, NSelect, NSwitch } from 'naive-ui'
 import { computed } from 'vue'
+
+import ContentOrder from '../content-order.vue'
 
 const props = defineProps<{
   player: ReturnType<typeof usePlayer>
@@ -15,6 +18,15 @@ const core = computed(() => props.settings.coreConfig.value)
 const list = computed(() => props.settings.rendererConfig.value.modes.list)
 const commonContent = computed(() => props.settings.rendererConfig.value.common.content)
 const unit = computed(() => list.value.content.unit ?? commonContent.value.unit)
+const sort = computed(() => list.value.content.sort ?? commonContent.value.sort)
+const annotationsEnabled = computed(() => list.value.content.annotation?.enabled ?? commonContent.value.annotation.enabled)
+const annotations = computed(() => {
+  return (['roman', 'translate'] as const).map((kind) => {
+    const overrides = list.value.content.annotation?.[kind]
+    const common = commonContent.value.annotation[kind]
+    return { kind, enabled: overrides?.enabled ?? common.enabled, language: overrides?.language ?? common.language }
+  })
+})
 const font = computed(() => {
   const overrides = list.value.content.style?.font
   const common = commonContent.value.style.font
@@ -128,6 +140,22 @@ const updateUnit = (value: unknown) => {
   }
 }
 
+const updateSort = (order: ContentSlot[]) => {
+  contentConfig.value.merge('sort', order)
+}
+
+const updateAnnotations = (enabled: boolean) => {
+  contentConfig.value.merge('annotation.enabled', enabled)
+}
+
+const updateAnnotationEnabled = (kind: 'roman' | 'translate', enabled: boolean) => {
+  contentConfig.value.merge(`annotation.${kind}.enabled`, enabled)
+}
+
+const updateAnnotationLanguage = (kind: 'roman' | 'translate', language: string) => {
+  contentConfig.value.merge(`annotation.${kind}.language`, language)
+}
+
 const updateWordEffect = (effect: (typeof wordEffects)[number], enabled: boolean) => {
   contentConfig.value.merge(`word.${effect}.enabled`, enabled)
 }
@@ -225,6 +253,30 @@ const updateResumeDelay = (value: number | null) => {
         <NFormItem :label="i18n.t('settings.unit')">
           <NSelect :value="unit" :options="units" :aria-label="i18n.t('settings.unit')" @update:value="updateUnit" />
         </NFormItem>
+        <NFormItem :label="i18n.t('settings.annotation.enabled')">
+          <NSwitch :value="annotationsEnabled" :aria-label="i18n.t('settings.annotation.enabled')" @update:value="updateAnnotations" />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.annotation.sort')">
+          <ContentOrder :value="sort" :i18n="i18n" @update:value="updateSort" />
+        </NFormItem>
+        <template v-for="annotation in annotations" :key="annotation.kind">
+          <NFormItem :label="i18n.t(`settings.annotation.${annotation.kind}`)">
+            <NSwitch
+              :value="annotation.enabled"
+              :disabled="!annotationsEnabled"
+              :aria-label="i18n.t(`settings.annotation.${annotation.kind}`)"
+              @update:value="updateAnnotationEnabled(annotation.kind, $event)"
+            />
+          </NFormItem>
+          <NFormItem v-if="annotationsEnabled && annotation.enabled" :label="i18n.t(`settings.annotation.${annotation.kind}Language`)">
+            <NInput
+              :value="annotation.language"
+              :placeholder="i18n.t('settings.annotation.languageHint')"
+              :aria-label="i18n.t(`settings.annotation.${annotation.kind}Language`)"
+              @update:value="updateAnnotationLanguage(annotation.kind, $event)"
+            />
+          </NFormItem>
+        </template>
         <template v-if="unit === 'word'">
           <NFormItem v-for="effect in wordEffects" :key="effect" :label="i18n.t(`settings.word.${effect}`)">
             <NSwitch
