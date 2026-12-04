@@ -27,6 +27,27 @@ const annotations = computed(() => {
     return { kind, enabled: overrides?.enabled ?? common.enabled, language: overrides?.language ?? common.language }
   })
 })
+const background = computed(() => {
+  const overrides = list.value.content.background
+  const common = commonContent.value.background
+  return {
+    collapse: {
+      enabled: overrides?.collapse?.enabled ?? common.collapse.enabled,
+      transition: {
+        enabled: overrides?.collapse?.transition?.enabled ?? common.collapse.transition.enabled,
+        enter: {
+          duration: overrides?.collapse?.transition?.enter?.duration ?? common.collapse.transition.enter.duration,
+          easing: overrides?.collapse?.transition?.enter?.easing ?? common.collapse.transition.enter.easing,
+        },
+        exit: {
+          duration: overrides?.collapse?.transition?.exit?.duration ?? common.collapse.transition.exit.duration,
+          easing: overrides?.collapse?.transition?.exit?.easing ?? common.collapse.transition.exit.easing,
+        },
+      },
+    },
+  }
+})
+const backgroundPhases = ['enter', 'exit'] as const
 const font = computed(() => {
   const overrides = list.value.content.style?.font
   const common = commonContent.value.style.font
@@ -156,6 +177,24 @@ const updateAnnotationLanguage = (kind: 'roman' | 'translate', language: string)
   contentConfig.value.merge(`annotation.${kind}.language`, language)
 }
 
+const updateBackgroundCollapse = (enabled: boolean) => {
+  contentConfig.value.merge('background.collapse.enabled', enabled)
+}
+
+const updateBackgroundTransition = (enabled: boolean) => {
+  contentConfig.value.merge('background.collapse.transition.enabled', enabled)
+}
+
+const updateBackgroundDuration = (phase: 'enter' | 'exit', value: number | null) => {
+  if (isFiniteNumber(value)) {
+    contentConfig.value.merge(`background.collapse.transition.${phase}.duration`, value)
+  }
+}
+
+const updateBackgroundEasing = (phase: 'enter' | 'exit', value: string) => {
+  contentConfig.value.merge(`background.collapse.transition.${phase}.easing`, value)
+}
+
 const updateWordEffect = (effect: (typeof wordEffects)[number], enabled: boolean) => {
   contentConfig.value.merge(`word.${effect}.enabled`, enabled)
 }
@@ -274,6 +313,42 @@ const updateResumeDelay = (value: number | null) => {
               :placeholder="i18n.t('settings.annotation.languageHint')"
               :aria-label="i18n.t(`settings.annotation.${annotation.kind}Language`)"
               @update:value="updateAnnotationLanguage(annotation.kind, $event)"
+            />
+          </NFormItem>
+        </template>
+        <NFormItem :label="i18n.t('settings.background.collapse')">
+          <NSwitch
+            :value="background.collapse.enabled"
+            :aria-label="i18n.t('settings.background.collapse')"
+            @update:value="updateBackgroundCollapse"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.background.transition')">
+          <NSwitch
+            :value="background.collapse.transition.enabled"
+            :disabled="!background.collapse.enabled"
+            :aria-label="i18n.t('settings.background.transition')"
+            @update:value="updateBackgroundTransition"
+          />
+        </NFormItem>
+        <template v-if="background.collapse.enabled && background.collapse.transition.enabled">
+          <div class="field-pair">
+            <NFormItem v-for="phase in backgroundPhases" :key="phase" :label="i18n.t(`settings.background.${phase}Duration`)">
+              <NInputNumber
+                :value="background.collapse.transition[phase].duration"
+                :min="0"
+                :step="50"
+                :precision="0"
+                :aria-label="i18n.t(`settings.background.${phase}Duration`)"
+                @update:value="updateBackgroundDuration(phase, $event)"
+              />
+            </NFormItem>
+          </div>
+          <NFormItem v-for="phase in backgroundPhases" :key="phase" :label="i18n.t(`settings.background.${phase}Easing`)">
+            <NInput
+              :value="background.collapse.transition[phase].easing"
+              :aria-label="i18n.t(`settings.background.${phase}Easing`)"
+              @update:value="updateBackgroundEasing(phase, $event)"
             />
           </NFormItem>
         </template>
