@@ -40,6 +40,7 @@ export class LyricDomRenderer {
     this.config = new ConfigManager<LyricDomRendererConfigRequired, LyricDomRendererConfig>(DEFAULT, config)
     this.scheduler = new UpdateScheduler(this.flush)
     this.container = new Container(this.requestLayout)
+    this.updateInteraction()
 
     const container = this.container
     this.context = {
@@ -51,10 +52,16 @@ export class LyricDomRenderer {
       container: this.container,
       requestUpdate: this.request,
       onLineClick: (line, index, event) => {
-        this.event.emit('line-click', line, index, event)
+        const { enabled, click } = this.config.current.interaction.line
+        if (!this.isDisposed && enabled && click.enabled) {
+          this.event.emit('line-click', line, index, event)
+        }
       },
       onLineContextMenu: (line, index, event) => {
-        this.event.emit('line-context-menu', line, index, event)
+        const { enabled, context } = this.config.current.interaction.line
+        if (!this.isDisposed && enabled && context.enabled) {
+          this.event.emit('line-context-menu', line, index, event)
+        }
       },
     }
 
@@ -79,10 +86,26 @@ export class LyricDomRenderer {
     this.request()
   }
 
+  private updateInteraction() {
+    this.container.element.toggleAttribute('line-interactive', this.config.current.interaction.line.enabled)
+  }
+
   private handleConfigUpdate = (keys: Set<LyricDomRendererConfigKeys>) => {
     // Event dispatch may already have captured this listener when disposal runs.
     if (this.isDisposed) {
       return
+    }
+
+    if (keys.has('interaction')) {
+      this.updateInteraction()
+      keys = new Set(
+        [...keys].filter((key) => {
+          return key !== 'interaction' && !key.startsWith('interaction.')
+        }),
+      )
+      if (keys.size === 0) {
+        return
+      }
     }
 
     if (keys.has('mode')) {

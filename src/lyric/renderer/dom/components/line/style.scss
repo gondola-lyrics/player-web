@@ -6,7 +6,6 @@
   flex-direction: column;
   row-gap: 8px;
   min-width: 0;
-  cursor: pointer;
   line-height: 1.35;
 
   @include apply-line-font('base');
@@ -61,7 +60,6 @@
 }
 
 .#{build-class-name('interlude')} {
-  cursor: pointer;
   line-height: 1.35;
   letter-spacing: 0.3em;
 
@@ -73,5 +71,12 @@
 
   &[active] {
     @include apply-line-style('main-syllable-active', currentColor, 1);
+  }
+}
+
+.#{build-class-name('root')}[line-interactive] {
+  .#{build-class-name('normal')},
+  .#{build-class-name('interlude')} {
+    cursor: pointer;
   }
 }

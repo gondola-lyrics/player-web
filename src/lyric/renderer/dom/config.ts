@@ -1,8 +1,10 @@
 import type { ConfigManager, DeepRequired, NestedKeys } from '@root/utils'
 import type { ContentConfig } from './components/line/config'
+import type { RendererInteractionConfig } from './interaction/config'
 import type { ListModeConfig } from './modes/list/config'
 
 import { DEFAULT as CONTENT_DEFAULT } from './components/line/config'
+import { DEFAULT as INTERACTION_DEFAULT } from './interaction/config'
 import { DEFAULT as LIST_DEFAULT } from './modes/list/config'
 
 export type LyricDomRendererMode = 'list'
@@ -17,6 +19,10 @@ export interface LyricDomRendererConfig {
    * @default 'list'
    */
   mode?: LyricDomRendererMode
+  /**
+   * Source event switches and interaction feedback shared by display modes.
+   */
+  interaction?: RendererInteractionConfig
   /**
    * Shared defaults used when a mode omits a content field.
    */
@@ -50,6 +56,7 @@ export type LyricDomRendererConfigManager = ConfigManager<LyricDomRendererConfig
 
 export const DEFAULT: LyricDomRendererConfigRequired = Object.freeze({
   mode: 'list',
+  interaction: INTERACTION_DEFAULT,
   common: Object.freeze({ content: CONTENT_DEFAULT }),
   modes: Object.freeze({ list: LIST_DEFAULT }),
 })
