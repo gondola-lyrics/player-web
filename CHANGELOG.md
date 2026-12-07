@@ -1,3 +1,34 @@
+## v0.2.0 (2026-12-08)
+
+### Features
+
+- **lyric-dom:** add configurable line text selection ([fb10096](https://github.com/gondola-lyrics/player-web/commit/fb10096a33605b19196eb9167a078569eadf0e04))
+- **lyric-dom:** add configurable line hover and press backgrounds ([bc99909](https://github.com/gondola-lyrics/player-web/commit/bc99909415a0c7ad80dde5f9ae959fbe9a86686b))
+- **lyric-dom:** add line interaction configuration ([ab66779](https://github.com/gondola-lyrics/player-web/commit/ab66779fe524abb7940d76f31c7310a843fb8794))
+- **lyric-dom:** add configurable background collapse ([3593878](https://github.com/gondola-lyrics/player-web/commit/3593878fad3c738d0af01f39cce07df81bf8e98b))
+- **lyric-dom:** add configurable translation and romanization rows ([50aa8ee](https://github.com/gondola-lyrics/player-web/commit/50aa8eee43972248ca349ad5f3eac18e66539b4f))
+- **lyric-dom:** add configurable line blur effect ([e194b64](https://github.com/gondola-lyrics/player-web/commit/e194b64087969344991e10f6c64d61c4d8c51c66))
+- **lyric-dom:** require manual refresh after mounting ([8feba8b](https://github.com/gondola-lyrics/player-web/commit/8feba8b5b550add25a7369e44b692984efa0c77d))
+
+### Fixes
+
+- **lyric-dom:** extend word masks to cover glyph overhang ([4126c35](https://github.com/gondola-lyrics/player-web/commit/4126c35ffd3bfac3e1ceedf9c0b6be9deace4d57))
+- **lyric-dom:** prevent word masks from clipping text ([01ad7d0](https://github.com/gondola-lyrics/player-web/commit/01ad7d0c0705f168b3c8825868199cb845e34f7c))
+- **lyric-dom:** keep background highlights active with main line ([17b2481](https://github.com/gondola-lyrics/player-web/commit/17b24818cde77adf17455553d8b6d31fe834b131))
+- **lyric-dom:** stabilize word float animation ([6327dc9](https://github.com/gondola-lyrics/player-web/commit/6327dc993558f54485ec862f9abb6062b893de8c))
+
+### Refactoring
+
+- **lyric-dom:** simplify configuration types ([ad18c15](https://github.com/gondola-lyrics/player-web/commit/ad18c15fc43a9ffb89641130162d8420f90e68a8))
+- **lyric-dom:** move line alignment into css ([3bec1b0](https://github.com/gondola-lyrics/player-web/commit/3bec1b0983e96dd7cdb0f52700ec0191eac68228))
+- **lyric-dom:** use classes instead of data attributes ([62abd49](https://github.com/gondola-lyrics/player-web/commit/62abd49001385ee8945e499530289f856915aca7))
+- reorganize lyric modules and build entry points ([2241422](https://github.com/gondola-lyrics/player-web/commit/2241422155497d2eb64a9e41bdf7a0a839a9604e))
+
+### Documentation
+
+- **lyric-dom:** document public configuration fields ([591dcad](https://github.com/gondola-lyrics/player-web/commit/591dcad55ba4b31e8311d4148a7f93053355ad61))
+- update readme ([92a42f0](https://github.com/gondola-lyrics/player-web/commit/92a42f0de96c74be966d65ed8af65f21244b2e04))
+
 ## v0.1.0 (2026-12-02)
 
 ### Features
