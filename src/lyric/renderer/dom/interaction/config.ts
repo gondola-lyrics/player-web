@@ -71,8 +71,8 @@ export interface LineInteractionBackgroundConfig {
  */
 export interface LineInteractionConfig {
   /**
-   * Allows individually enabled line events, the pointer cursor, and permitted background feedback.
-   * Disabling it suppresses both events and all feedback while preserving text selection and browser defaults.
+   * Allows individually enabled line events, text selection, the pointer cursor, and background feedback.
+   * Disabling it suppresses these interactions without preventing the browser's own context menu.
    *
    * @default true
    */
@@ -100,6 +100,18 @@ export interface LineInteractionConfig {
     enabled?: boolean
   }
   /**
+   * Controls native text selection across lyrics, annotations, and instrumental lines.
+   */
+  selection?: {
+    /**
+     * Allows text selection while the line interaction switch is enabled.
+     * Disabling it clears an existing selection only when every range is contained in this renderer.
+     *
+     * @default false
+     */
+    enabled?: boolean
+  }
+  /**
    * Shared feedback appearance for main sources, background sources, and instrumental lines.
    */
   background?: LineInteractionBackgroundConfig
@@ -122,6 +134,7 @@ export const DEFAULT: RendererInteractionConfigRequired = Object.freeze({
     enabled: true,
     click: Object.freeze({ enabled: true }),
     context: Object.freeze({ enabled: true }),
+    selection: Object.freeze({ enabled: false }),
     background: Object.freeze({
       enabled: true,
       color: 'currentColor',

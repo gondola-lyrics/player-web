@@ -1,5 +1,15 @@
 @use '@root/lyric/renderer/dom/css.scss' as *;
 
+.#{build-class-name('root')} {
+  -webkit-user-select: none;
+  user-select: none;
+
+  &[line-selectable] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
 .#{build-class-name('normal')},
 .#{build-class-name('interlude')} {
   // Extend feedback and hit testing together without changing text layout.

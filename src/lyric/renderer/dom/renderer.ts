@@ -91,9 +91,34 @@ export class LyricDomRenderer {
 
   private updateInteraction() {
     const { interaction } = this.config.current
+    const element = this.container.element
+    const selectable = interaction.line.enabled && interaction.line.selection.enabled
+    if (!selectable && element.hasAttribute('line-selectable')) {
+      this.clearSelection()
+    }
+
     this.interactionStyles.update(buildInteractionStyle(interaction))
-    this.container.element.toggleAttribute('line-interactive', interaction.line.enabled)
-    this.container.element.toggleAttribute('line-interaction-background', interaction.line.background.enabled)
+    element.toggleAttribute('line-interactive', interaction.line.enabled)
+    element.toggleAttribute('line-interaction-background', interaction.line.background.enabled)
+    element.toggleAttribute('line-selectable', selectable)
+  }
+
+  private clearSelection() {
+    const element = this.container.element
+    const selection = element.ownerDocument.getSelection()
+    if (!selection || selection.isCollapsed) {
+      return
+    }
+
+    for (let index = 0; index < selection.rangeCount; index++) {
+      const range = selection.getRangeAt(index)
+      if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) {
+        return
+      }
+    }
+
+    // Hidden ranges still suppress line clicks after user-select changes to none.
+    selection.removeAllRanges()
   }
 
   private handleConfigUpdate = (keys: Set<LyricDomRendererConfigKeys>) => {
