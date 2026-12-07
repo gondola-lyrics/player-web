@@ -1,7 +1,20 @@
 @use '@root/lyric/renderer/dom/components/common.scss' as *;
 
-.#{build-class-name('normal')} {
+.#{build-class-name('normal')},
+.#{build-class-name('interlude')} {
   position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+
+  // Keep text rows selectable while excluding animated glyph overflow from hit testing.
+  > * > * {
+    pointer-events: none;
+  }
+}
+
+.#{build-class-name('normal')} {
   display: flex;
   flex-direction: column;
   row-gap: 8px;
@@ -55,6 +68,19 @@
   @each $position in left, center, right {
     &[position='#{$position}'] {
       text-align: $position;
+
+      .#{build-class-name('normal')},
+      .#{build-class-name('interlude')} {
+        @if $position == left {
+          margin-left: 0;
+          margin-right: auto;
+        } @else if $position == center {
+          margin-inline: auto;
+        } @else {
+          margin-left: auto;
+          margin-right: 0;
+        }
+      }
     }
   }
 }
@@ -63,20 +89,15 @@
   line-height: 1.35;
   letter-spacing: 0.3em;
 
-  @include apply-line-style('main-syllable', currentColor, 0.6);
+  > .#{build-class-name('interlude-text')} {
+    @include apply-line-style('main-syllable', currentColor, 0.6);
+  }
 
-  &[played]:not([scrolling] [played]) {
+  &[played]:not([scrolling] [played]) > .#{build-class-name('interlude-text')} {
     @include apply-line-style('main-syllable-played', currentColor, 0.4);
   }
 
-  &[active] {
+  &[active] > .#{build-class-name('interlude-text')} {
     @include apply-line-style('main-syllable-active', currentColor, 1);
-  }
-}
-
-.#{build-class-name('root')}[line-interactive] {
-  .#{build-class-name('normal')},
-  .#{build-class-name('interlude')} {
-    cursor: pointer;
   }
 }

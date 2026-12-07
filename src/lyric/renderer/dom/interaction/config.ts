@@ -1,12 +1,78 @@
 import type { DeepRequired } from '@root/utils'
 
 /**
- * Controls source events and their shared interaction affordance.
+ * Controls background feedback independently of text opacity and layout.
+ */
+export interface LineInteractionBackgroundConfig {
+  /**
+   * Allows visual feedback while line interaction is enabled.
+   * Disabling it preserves line events and the pointer cursor.
+   *
+   * @default true
+   */
+  enabled?: boolean
+  /**
+   * CSS color shared by hover and pressed feedback.
+   * Its alpha channel is multiplied by the state's opacity.
+   *
+   * @default 'currentColor'
+   */
+  color?: string
+  /**
+   * Corner radius in CSS pixels, clamped to zero or greater.
+   * It does not change text layout.
+   *
+   * @default 8
+   */
+  radius?: number
+  /**
+   * Background opacity while hovered, clamped to the range from zero to one.
+   * Zero hides hover feedback without disabling pressed feedback or events.
+   *
+   * @default 0.08
+   */
+  hoverOpacity?: number
+  /**
+   * Background opacity while the browser applies :active, clamped from zero to one.
+   * Replaces hover opacity while pressed, including when set to zero.
+   *
+   * @default 0.16
+   */
+  pressedOpacity?: number
+  /**
+   * Transitions only background opacity between interaction states.
+   */
+  transition?: {
+    /**
+     * Enables transitions unless reduced motion is requested.
+     * Disabling interaction or background feedback always hides it immediately.
+     *
+     * @default true
+     */
+    enabled?: boolean
+    /**
+     * Duration in milliseconds, with values at or below zero applying immediately.
+     *
+     * @default 120
+     */
+    duration?: number
+    /**
+     * CSS timing function for the opacity transition.
+     *
+     * @default 'ease'
+     */
+    easing?: string
+  }
+}
+
+/**
+ * Controls each lyric source's content block, including its annotations.
+ * Background sources and instrumental lines each use their own content block.
  */
 export interface LineInteractionConfig {
   /**
-   * Enables the pointer cursor and allows the individual source event switches to take effect.
-   * Disabling it suppresses both events while preserving text selection and browser defaults.
+   * Allows individually enabled line events, the pointer cursor, and permitted background feedback.
+   * Disabling it suppresses both events and all feedback while preserving text selection and browser defaults.
    *
    * @default true
    */
@@ -33,6 +99,10 @@ export interface LineInteractionConfig {
      */
     enabled?: boolean
   }
+  /**
+   * Shared feedback appearance for main sources, background sources, and instrumental lines.
+   */
+  background?: LineInteractionBackgroundConfig
 }
 
 /**
@@ -52,5 +122,17 @@ export const DEFAULT: RendererInteractionConfigRequired = Object.freeze({
     enabled: true,
     click: Object.freeze({ enabled: true }),
     context: Object.freeze({ enabled: true }),
+    background: Object.freeze({
+      enabled: true,
+      color: 'currentColor',
+      radius: 8,
+      hoverOpacity: 0.08,
+      pressedOpacity: 0.16,
+      transition: Object.freeze({
+        enabled: true,
+        duration: 120,
+        easing: 'ease',
+      }),
+    }),
   }),
 })

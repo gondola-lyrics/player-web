@@ -11,8 +11,9 @@ import { ChangeTracker } from '@root/lyric/renderer/common/tracker'
 import { DEFAULT } from './config'
 import { MODE_ATTRIBUTE } from './css'
 import { Container } from './container'
+import { buildInteractionStyle } from './interaction/style'
 import { createMode } from './modes'
-import { createStyles } from './styles'
+import { RuntimeStyles, createStyles } from './styles'
 
 export class LyricDomRenderer {
   /**
@@ -25,6 +26,7 @@ export class LyricDomRenderer {
   readonly event = new Event<LyricDomRendererEventMap>()
 
   private readonly container: Container
+  private readonly interactionStyles: RuntimeStyles
   private readonly scheduler: UpdateScheduler
   private readonly tracker: ChangeTracker<LyricDomRendererConfigKeys>
   private readonly context: RenderContext
@@ -40,6 +42,7 @@ export class LyricDomRenderer {
     this.config = new ConfigManager<LyricDomRendererConfigRequired, LyricDomRendererConfig>(DEFAULT, config)
     this.scheduler = new UpdateScheduler(this.flush)
     this.container = new Container(this.requestLayout)
+    this.interactionStyles = new RuntimeStyles(this.container.element)
     this.updateInteraction()
 
     const container = this.container
@@ -87,7 +90,10 @@ export class LyricDomRenderer {
   }
 
   private updateInteraction() {
-    this.container.element.toggleAttribute('line-interactive', this.config.current.interaction.line.enabled)
+    const { interaction } = this.config.current
+    this.interactionStyles.update(buildInteractionStyle(interaction))
+    this.container.element.toggleAttribute('line-interactive', interaction.line.enabled)
+    this.container.element.toggleAttribute('line-interaction-background', interaction.line.background.enabled)
   }
 
   private handleConfigUpdate = (keys: Set<LyricDomRendererConfigKeys>) => {
@@ -197,6 +203,7 @@ export class LyricDomRenderer {
     this.cancelTimeUpdate = undefined
 
     this.mode.dispose()
+    this.interactionStyles.dispose()
     this.container.dispose()
     this.releaseStyles?.()
     this.releaseStyles = undefined

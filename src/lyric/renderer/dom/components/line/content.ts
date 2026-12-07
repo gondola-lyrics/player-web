@@ -131,8 +131,10 @@ export class LineContentElement {
 
     if ('type' in line && line.type === EnrichedLineType.INSTRUMENTAL) {
       this.element.className = buildClassName('interlude')
-      this.element.textContent = '···'
-      this.element.setAttribute('aria-label', 'Instrumental')
+      const text = document.createElement('span')
+      text.className = buildClassName('interlude-text')
+      text.textContent = '···'
+      this.element.appendChild(text)
     } else {
       this.element.className = buildClassName('normal')
       this.element.classList.toggle(buildClassName('background'), background)
