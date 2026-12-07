@@ -65,6 +65,7 @@ export const ZH: Record<MessageKey, string> = {
   'settings.interaction.enabled': '启用行交互',
   'settings.interaction.click': '点击事件',
   'settings.interaction.context': '右键事件',
+  'settings.interaction.selection': '允许选择歌词文字',
   'settings.interaction.background': '悬停与按压背景',
   'settings.interaction.color': '背景颜色',
   'settings.interaction.colorHint': 'currentColor 使用继承的文字颜色，也可填写其他 CSS 颜色。',

@@ -167,6 +167,10 @@ const updateLineEvent = (event: (typeof lineEvents)[number], enabled: boolean) =
   lineInteractionConfig.value.merge(`${event}.enabled`, enabled)
 }
 
+const updateLineSelection = (enabled: boolean) => {
+  lineInteractionConfig.value.merge('selection.enabled', enabled)
+}
+
 const updateInteractionBackground = (enabled: boolean) => {
   interactionBackgroundConfig.value.merge('enabled', enabled)
 }
@@ -347,6 +351,14 @@ const updateResumeDelay = (value: number | null) => {
             />
           </NFormItem>
         </div>
+        <NFormItem :label="i18n.t('settings.interaction.selection')">
+          <NSwitch
+            :value="lineInteraction.selection.enabled"
+            :disabled="!lineInteraction.enabled"
+            :aria-label="i18n.t('settings.interaction.selection')"
+            @update:value="updateLineSelection"
+          />
+        </NFormItem>
         <NFormItem :label="i18n.t('settings.interaction.background')">
           <NSwitch
             :value="interactionBackground.enabled"

@@ -63,6 +63,7 @@ export const EN = {
   'settings.interaction.enabled': 'Enable line interaction',
   'settings.interaction.click': 'Click events',
   'settings.interaction.context': 'Context menu events',
+  'settings.interaction.selection': 'Allow lyric text selection',
   'settings.interaction.background': 'Hover and pressed background',
   'settings.interaction.color': 'Background color',
   'settings.interaction.colorHint': 'Use currentColor for the inherited text color, or enter another CSS color.',
