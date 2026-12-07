@@ -15,6 +15,20 @@ const props = defineProps<{
   i18n: ReturnType<typeof useI18n>
 }>()
 const core = computed(() => props.settings.coreConfig.value)
+const lineInteraction = computed(() => {
+  return props.settings.rendererConfig.value.interaction.line
+})
+const interactionBackground = computed(() => {
+  return lineInteraction.value.background
+})
+const interactionBackgroundEnabled = computed(() => {
+  return lineInteraction.value.enabled && interactionBackground.value.enabled
+})
+const interactionTransitionEnabled = computed(() => {
+  return interactionBackgroundEnabled.value && interactionBackground.value.transition.enabled
+})
+const lineEvents = ['click', 'context'] as const
+const backgroundOpacities = ['hoverOpacity', 'pressedOpacity'] as const
 const list = computed(() => props.settings.rendererConfig.value.modes.list)
 const commonContent = computed(() => props.settings.rendererConfig.value.common.content)
 const unit = computed(() => list.value.content.unit ?? commonContent.value.unit)
@@ -70,6 +84,12 @@ const float = computed(() => {
 const listConfig = computed(() => props.player.renderer.config.scope('modes.list'))
 const contentConfig = computed(() => listConfig.value.scope('content'))
 const scrollConfig = computed(() => listConfig.value.scope('scroll'))
+const lineInteractionConfig = computed(() => {
+  return props.player.renderer.config.scope('interaction.line')
+})
+const interactionBackgroundConfig = computed(() => {
+  return lineInteractionConfig.value.scope('background')
+})
 
 const units = computed(() => {
   return [
@@ -137,6 +157,42 @@ const updateTemporaryOffset = (value: number | null) => {
   if (isFiniteNumber(value)) {
     props.settings.setTemporaryOffset(value)
   }
+}
+
+const updateLineInteraction = (enabled: boolean) => {
+  lineInteractionConfig.value.merge('enabled', enabled)
+}
+
+const updateLineEvent = (event: (typeof lineEvents)[number], enabled: boolean) => {
+  lineInteractionConfig.value.merge(`${event}.enabled`, enabled)
+}
+
+const updateInteractionBackground = (enabled: boolean) => {
+  interactionBackgroundConfig.value.merge('enabled', enabled)
+}
+
+const updateInteractionColor = (value: string) => {
+  interactionBackgroundConfig.value.merge('color', value)
+}
+
+const updateInteractionNumber = (field: 'radius' | (typeof backgroundOpacities)[number], value: number | null) => {
+  if (isFiniteNumber(value)) {
+    interactionBackgroundConfig.value.merge(field, value)
+  }
+}
+
+const updateInteractionTransition = (enabled: boolean) => {
+  interactionBackgroundConfig.value.merge('transition.enabled', enabled)
+}
+
+const updateInteractionDuration = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    interactionBackgroundConfig.value.merge('transition.duration', value)
+  }
+}
+
+const updateInteractionEasing = (value: string) => {
+  interactionBackgroundConfig.value.merge('transition.easing', value)
 }
 
 const updateFontSize = (value: number | null) => {
@@ -239,7 +295,7 @@ const updateResumeDelay = (value: number | null) => {
 </script>
 
 <template>
-  <NCollapse :default-expanded-names="['core', 'renderer']">
+  <NCollapse :default-expanded-names="['core', 'renderer', 'interaction']">
     <NCollapseItem name="core" :title="i18n.t('settings.core')">
       <NForm label-placement="top" size="small">
         <NFormItem :label="i18n.t('settings.driver')">
@@ -272,6 +328,95 @@ const updateResumeDelay = (value: number | null) => {
           <NInputNumber :value="settings.temporaryOffset.value" :step="50" :precision="0" @update:value="updateTemporaryOffset" />
         </NFormItem>
         <NButton size="small" secondary @click="settings.reset('core')">
+          {{ i18n.t('settings.reset') }}
+        </NButton>
+      </NForm>
+    </NCollapseItem>
+    <NCollapseItem name="interaction" :title="i18n.t('settings.interaction.title')">
+      <NForm label-placement="top" size="small">
+        <NFormItem :label="i18n.t('settings.interaction.enabled')">
+          <NSwitch :value="lineInteraction.enabled" :aria-label="i18n.t('settings.interaction.enabled')" @update:value="updateLineInteraction" />
+        </NFormItem>
+        <div class="field-pair">
+          <NFormItem v-for="event in lineEvents" :key="event" :label="i18n.t(`settings.interaction.${event}`)">
+            <NSwitch
+              :value="lineInteraction[event].enabled"
+              :disabled="!lineInteraction.enabled"
+              :aria-label="i18n.t(`settings.interaction.${event}`)"
+              @update:value="updateLineEvent(event, $event)"
+            />
+          </NFormItem>
+        </div>
+        <NFormItem :label="i18n.t('settings.interaction.background')">
+          <NSwitch
+            :value="interactionBackground.enabled"
+            :disabled="!lineInteraction.enabled"
+            :aria-label="i18n.t('settings.interaction.background')"
+            @update:value="updateInteractionBackground"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.interaction.color')">
+          <div class="full-width">
+            <NInput
+              :value="interactionBackground.color"
+              :disabled="!interactionBackgroundEnabled"
+              :aria-label="i18n.t('settings.interaction.color')"
+              placeholder="currentColor"
+              @update:value="updateInteractionColor"
+            />
+            <div class="field-hint">{{ i18n.t('settings.interaction.colorHint') }}</div>
+          </div>
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.interaction.radius')">
+          <NInputNumber
+            :value="interactionBackground.radius"
+            :disabled="!interactionBackgroundEnabled"
+            :min="0"
+            :aria-label="i18n.t('settings.interaction.radius')"
+            @update:value="updateInteractionNumber('radius', $event)"
+          />
+        </NFormItem>
+        <div class="field-pair">
+          <NFormItem v-for="field in backgroundOpacities" :key="field" :label="i18n.t(`settings.interaction.${field}`)">
+            <NInputNumber
+              :value="interactionBackground[field]"
+              :disabled="!interactionBackgroundEnabled"
+              :min="0"
+              :max="1"
+              :step="0.01"
+              :aria-label="i18n.t(`settings.interaction.${field}`)"
+              @update:value="updateInteractionNumber(field, $event)"
+            />
+          </NFormItem>
+        </div>
+        <NFormItem :label="i18n.t('settings.interaction.transition')">
+          <NSwitch
+            :value="interactionBackground.transition.enabled"
+            :disabled="!interactionBackgroundEnabled"
+            :aria-label="i18n.t('settings.interaction.transition')"
+            @update:value="updateInteractionTransition"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.interaction.duration')">
+          <NInputNumber
+            :value="interactionBackground.transition.duration"
+            :disabled="!interactionTransitionEnabled"
+            :min="0"
+            :step="20"
+            :precision="0"
+            :aria-label="i18n.t('settings.interaction.duration')"
+            @update:value="updateInteractionDuration"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.interaction.easing')">
+          <NInput
+            :value="interactionBackground.transition.easing"
+            :disabled="!interactionTransitionEnabled"
+            :aria-label="i18n.t('settings.interaction.easing')"
+            @update:value="updateInteractionEasing"
+          />
+        </NFormItem>
+        <NButton size="small" secondary @click="lineInteractionConfig.reset()">
           {{ i18n.t('settings.reset') }}
         </NButton>
       </NForm>
