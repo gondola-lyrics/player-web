@@ -105,14 +105,6 @@ const drivers = computed(() => {
   ]
 })
 
-const aligns = computed(() => {
-  return [
-    { value: 'left', label: props.i18n.t('settings.left') },
-    { value: 'center', label: props.i18n.t('settings.center') },
-    { value: 'right', label: props.i18n.t('settings.right') },
-  ]
-})
-
 const isFiniteNumber = (value: number | null): value is number => {
   return value !== null && Number.isFinite(value)
 }
@@ -271,9 +263,17 @@ const updateGap = (value: number | null) => {
   }
 }
 
-const updateAlignment = (value: unknown) => {
-  if (value === 'left' || value === 'center' || value === 'right') {
-    listConfig.value.merge('layout.align', value)
+const updateDuet = (enabled: boolean) => {
+  listConfig.value.merge('layout.duet.enabled', enabled)
+}
+
+const updateDuetInference = (enabled: boolean) => {
+  listConfig.value.merge('layout.duet.inferFromAgents', enabled)
+}
+
+const updateDuetInset = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    listConfig.value.merge('layout.duet.inset', value)
   }
 }
 
@@ -526,14 +526,32 @@ const updateResumeDelay = (value: number | null) => {
             </NFormItem>
           </div>
         </template>
+        <NFormItem :label="i18n.t('settings.gap')">
+          <NInputNumber :value="list.layout.gap" :min="0" :max="300" @update:value="updateGap" />
+        </NFormItem>
         <div class="field-pair">
-          <NFormItem :label="i18n.t('settings.gap')">
-            <NInputNumber :value="list.layout.gap" :min="0" :max="300" @update:value="updateGap" />
+          <NFormItem :label="i18n.t('settings.duet.enabled')">
+            <NSwitch :value="list.layout.duet.enabled" :aria-label="i18n.t('settings.duet.enabled')" @update:value="updateDuet" />
           </NFormItem>
-          <NFormItem :label="i18n.t('settings.align')">
-            <NSelect :value="list.layout.align" :options="aligns" @update:value="updateAlignment" />
+          <NFormItem :label="i18n.t('settings.duet.inferFromAgents')">
+            <NSwitch
+              :value="list.layout.duet.inferFromAgents"
+              :disabled="!list.layout.duet.enabled"
+              :aria-label="i18n.t('settings.duet.inferFromAgents')"
+              @update:value="updateDuetInference"
+            />
           </NFormItem>
         </div>
+        <NFormItem :label="i18n.t('settings.duet.inset')">
+          <NInputNumber
+            :value="list.layout.duet.inset"
+            :min="0"
+            :max="50"
+            :disabled="!list.layout.duet.enabled"
+            :aria-label="i18n.t('settings.duet.inset')"
+            @update:value="updateDuetInset"
+          />
+        </NFormItem>
         <NFormItem :label="i18n.t('settings.follow')">
           <NSwitch :value="list.scroll.follow" @update:value="updateFollow" />
         </NFormItem>

@@ -26,7 +26,7 @@ const restoreRendererConfig = (config: LyricDomRenderer['config'], saved: Record
   const common = readRecord(renderer.common)
   const list = readRecord(readRecord(renderer.modes).list)
   const { resumeDelay } = readRecord(list.scroll)
-  const { align, gap } = list
+  const { gap } = list
 
   // Apply legacy list preferences first so current settings can override them.
   config.merge('modes.list.content', readLegacyContent(renderer.line))
@@ -37,7 +37,6 @@ const restoreRendererConfig = (config: LyricDomRenderer['config'], saved: Record
         content: readLegacyContent(list.line, list.word),
         layout: {
           gap: typeof gap === 'number' ? gap : undefined,
-          align: align === 'left' || align === 'center' || align === 'right' ? align : undefined,
         },
         scroll: {
           resume: {
