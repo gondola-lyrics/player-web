@@ -15,6 +15,13 @@ const props = defineProps<{
   i18n: ReturnType<typeof useI18n>
 }>()
 const core = computed(() => props.settings.coreConfig.value)
+const fade = computed(() => {
+  return props.settings.rendererConfig.value.container.fade
+})
+const fadeEdges = [
+  ['top', 'bottom'],
+  ['left', 'right'],
+] as const
 const lineInteraction = computed(() => {
   return props.settings.rendererConfig.value.interaction.line
 })
@@ -84,6 +91,9 @@ const float = computed(() => {
 const listConfig = computed(() => props.player.renderer.config.scope('modes.list'))
 const contentConfig = computed(() => listConfig.value.scope('content'))
 const scrollConfig = computed(() => listConfig.value.scope('scroll'))
+const fadeConfig = computed(() => {
+  return props.player.renderer.config.scope('container.fade')
+})
 const lineInteractionConfig = computed(() => {
   return props.player.renderer.config.scope('interaction.line')
 })
@@ -148,6 +158,16 @@ const updateResetTemporaryOffset = (value: boolean) => {
 const updateTemporaryOffset = (value: number | null) => {
   if (isFiniteNumber(value)) {
     props.settings.setTemporaryOffset(value)
+  }
+}
+
+const updateFade = (enabled: boolean) => {
+  fadeConfig.value.merge('enabled', enabled)
+}
+
+const updateFadeEdge = (edge: (typeof fadeEdges)[number][number], value: number | null) => {
+  if (isFiniteNumber(value)) {
+    fadeConfig.value.merge(edge, value)
   }
 }
 
@@ -299,7 +319,7 @@ const updateResumeDelay = (value: number | null) => {
 </script>
 
 <template>
-  <NCollapse :default-expanded-names="['core', 'renderer', 'interaction']">
+  <NCollapse :default-expanded-names="['core', 'renderer', 'interaction', 'fade']">
     <NCollapseItem name="core" :title="i18n.t('settings.core')">
       <NForm label-placement="top" size="small">
         <NFormItem :label="i18n.t('settings.driver')">
@@ -429,6 +449,29 @@ const updateResumeDelay = (value: number | null) => {
           />
         </NFormItem>
         <NButton size="small" secondary @click="lineInteractionConfig.reset()">
+          {{ i18n.t('settings.reset') }}
+        </NButton>
+      </NForm>
+    </NCollapseItem>
+    <NCollapseItem name="fade" :title="i18n.t('settings.fade.title')">
+      <NForm label-placement="top" size="small">
+        <NFormItem :label="i18n.t('settings.fade.enabled')">
+          <NSwitch :value="fade.enabled" :aria-label="i18n.t('settings.fade.enabled')" @update:value="updateFade" />
+        </NFormItem>
+        <div v-for="edges in fadeEdges" :key="edges[0]" class="field-pair">
+          <NFormItem v-for="edge in edges" :key="edge" :label="i18n.t(`settings.fade.${edge}`)">
+            <NInputNumber
+              :value="fade[edge]"
+              :min="0"
+              :max="50"
+              :disabled="!fade.enabled"
+              :aria-label="i18n.t(`settings.fade.${edge}`)"
+              @update:value="updateFadeEdge(edge, $event)"
+            />
+          </NFormItem>
+        </div>
+        <div class="field-hint reset-hint">{{ i18n.t('settings.fade.hint') }}</div>
+        <NButton size="small" secondary @click="fadeConfig.reset()">
           {{ i18n.t('settings.reset') }}
         </NButton>
       </NForm>
