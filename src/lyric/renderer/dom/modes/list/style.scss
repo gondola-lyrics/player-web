@@ -20,6 +20,16 @@
     transition: none;
   }
 
+  &[duet] > .#{build-class-name('wrapper')} {
+    &[position='left'] {
+      padding-right: build-line-variable('line-duet-inset', 15%);
+    }
+
+    &[position='right'] {
+      padding-left: build-line-variable('line-duet-inset', 15%);
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     > .#{build-class-name('wrapper')} {
       transition: filter build-line-variable('line-blur-duration', 0ms) build-line-variable('line-blur-easing', ease);

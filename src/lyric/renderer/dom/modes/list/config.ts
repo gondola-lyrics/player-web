@@ -2,6 +2,34 @@ import type { DeepRequired } from '@root/utils'
 import type { ContentConfig, ContentConfigRequired } from '@root/lyric/renderer/dom/components/line/config'
 
 /**
+ * Positions each main line and its attached backgrounds as one vocal group.
+ */
+export interface ListDuetConfig {
+  /**
+   * Uses main-line alignment declarations and optional singer inference; disabling it aligns every group left.
+   * Background alignment declarations never override their main line.
+   *
+   * @default true
+   */
+  enabled?: boolean
+  /**
+   * Infers missing main-line alignment when the lyric declares multiple distinct agents.
+   * Lead singers alternate sides on identity changes, while GROUP agents stay left without advancing alternation.
+   * A first singer whose source type is `other` starts on the right.
+   *
+   * @default true
+   */
+  inferFromAgents?: boolean
+  /**
+   * Opposite-side padding as a percentage of the list width when any group is right-aligned.
+   * Values are clamped to 0–50; non-finite values fall back to the default, and explicit center alignment keeps the full width.
+   *
+   * @default 15
+   */
+  inset?: number
+}
+
+/**
  * Blurs rows by their distance from the nearest highlighted main or background source.
  * Manual browsing, disabled following, and lyrics without a focus remain clear.
  */
@@ -96,7 +124,7 @@ export interface ListModeConfig {
    */
   content?: ContentConfig
   /**
-   * Row spacing and horizontal text alignment.
+   * Row spacing and duet positioning.
    */
   layout?: {
     /**
@@ -106,11 +134,9 @@ export interface ListModeConfig {
      */
     gap?: number
     /**
-     * Horizontal alignment of lyric text within each row.
-     *
-     * @default 'left'
+     * Main-line positioning shared by all attached background vocals and annotations.
      */
-    align?: 'left' | 'center' | 'right'
+    duet?: ListDuetConfig
   }
   /**
    * Row effects driven by the list's focus and browsing state.
@@ -166,7 +192,7 @@ export type ListModeConfigRequired = DeepRequired<ListModeConfig>
 export const DEFAULT: ListModeConfigRequired = Object.freeze({
   // Keep overrides empty so per-field resolution can inherit shared settings.
   content: Object.freeze({}) as ContentConfigRequired,
-  layout: Object.freeze({ gap: 24, align: 'left' }),
+  layout: Object.freeze({ gap: 24, duet: Object.freeze({ enabled: true, inferFromAgents: true, inset: 15 }) }),
   effect: Object.freeze({
     blur: Object.freeze({
       enabled: true,

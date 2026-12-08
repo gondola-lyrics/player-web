@@ -12,6 +12,7 @@ import { resolveContentDisplay } from '@root/lyric/renderer/dom/components/line/
 import { RenderTimeline } from '@root/lyric/renderer/dom/timeline'
 
 import { DEFAULT } from './config'
+import { resolveLinePositions } from './alignment'
 import { ListBlur } from './blur'
 import { ListLayout } from './layout'
 import { ListScroll } from './scroll'
@@ -27,7 +28,7 @@ export class ListMode implements RenderMode {
   private readonly timeline = new RenderTimeline()
   private fonts: FontFaceSet
   private lines: LineElement[] = []
-  private alignment?: ListModeConfigRequired['layout']['align']
+  private duet?: ListModeConfigRequired['layout']['duet']
   private styleInitialized = false
   private layoutDirty = true
   private positionsDirty = true
@@ -89,7 +90,7 @@ export class ListMode implements RenderMode {
       )
     })
     this.content.replaceChildren(...this.lines.map((line) => line.element))
-    this.alignment = undefined
+    this.duet = undefined
     for (const line of this.lines) {
       this.observer.observe(line.element)
     }
@@ -111,7 +112,12 @@ export class ListMode implements RenderMode {
   }
 
   private updateStyle(changes: RenderChanges<LyricDomRendererConfigKeys>) {
-    if (this.styleInitialized && !changes.config.has('common.content') && !changes.config.has('modes.list.content')) {
+    if (
+      this.styleInitialized &&
+      !changes.config.has('common.content') &&
+      !changes.config.has('modes.list.content') &&
+      !changes.config.has('modes.list.layout.duet')
+    ) {
       return
     }
 
@@ -142,15 +148,23 @@ export class ListMode implements RenderMode {
     }
   }
 
-  private updateAlignment(align: ListModeConfigRequired['layout']['align']) {
-    if (align === this.alignment) {
+  private updateAlignment() {
+    const { player, config } = this.context
+    const duet = config.current.modes.list.layout.duet
+    if (duet === this.duet) {
       return
     }
 
-    for (const line of this.lines) {
-      line.element.setAttribute('position', align)
+    const positions = resolveLinePositions(player.currentInfo, duet)
+    for (const [index, line] of this.lines.entries()) {
+      const position = positions[index]!
+      if (line.element.getAttribute('position') !== position) {
+        line.element.setAttribute('position', position)
+      }
     }
-    this.alignment = align
+    this.content.toggleAttribute('duet', positions.includes('right'))
+    this.duet = duet
+    this.layoutDirty = true
   }
 
   private updateLineState(activeIndexes: readonly number[], currentIndexes: readonly number[], timeChanged: boolean) {
@@ -250,7 +264,7 @@ export class ListMode implements RenderMode {
 
     const activeIndex = follow ? (activeIndexes[0] ?? 0) : undefined
     this.scroll.update(activeIndex, this.lines.length, list.scroll.resume)
-    this.updateAlignment(list.layout.align)
+    this.updateAlignment()
     this.updateLineState(activeIndexes, currentIndexes, changes.time)
     this.updateBackgrounds(changes.lyric || changes.time || changes.size || this.layoutDirty || changes.config.has('modes.list.layout'))
     this.updateLayout(changes)
