@@ -11,6 +11,7 @@ import { ChangeTracker } from '@root/lyric/renderer/common/tracker'
 import { DEFAULT } from './config'
 import { MODE_ATTRIBUTE } from './css'
 import { Container } from './container'
+import { buildContainerStyle } from './container/style'
 import { buildInteractionStyle } from './interaction/style'
 import { createMode } from './modes'
 import { RuntimeStyles, createStyles } from './styles'
@@ -26,6 +27,7 @@ export class LyricDomRenderer {
   readonly event = new Event<LyricDomRendererEventMap>()
 
   private readonly container: Container
+  private readonly containerStyles: RuntimeStyles
   private readonly interactionStyles: RuntimeStyles
   private readonly scheduler: UpdateScheduler
   private readonly tracker: ChangeTracker<LyricDomRendererConfigKeys>
@@ -42,7 +44,9 @@ export class LyricDomRenderer {
     this.config = new ConfigManager<LyricDomRendererConfigRequired, LyricDomRendererConfig>(DEFAULT, config)
     this.scheduler = new UpdateScheduler(this.flush)
     this.container = new Container(this.requestLayout)
+    this.containerStyles = new RuntimeStyles(this.container.element)
     this.interactionStyles = new RuntimeStyles(this.container.element)
+    this.updateContainer()
     this.updateInteraction()
 
     const container = this.container
@@ -89,6 +93,10 @@ export class LyricDomRenderer {
     this.request()
   }
 
+  private updateContainer() {
+    this.containerStyles.update(buildContainerStyle(this.config.current.container))
+  }
+
   private updateInteraction() {
     const { interaction } = this.config.current
     const element = this.container.element
@@ -127,11 +135,16 @@ export class LyricDomRenderer {
       return
     }
 
-    if (keys.has('interaction')) {
-      this.updateInteraction()
+    if (keys.has('container') || keys.has('interaction')) {
+      if (keys.has('container')) {
+        this.updateContainer()
+      }
+      if (keys.has('interaction')) {
+        this.updateInteraction()
+      }
       keys = new Set(
         [...keys].filter((key) => {
-          return key !== 'interaction' && !key.startsWith('interaction.')
+          return key !== 'container' && !key.startsWith('container.') && key !== 'interaction' && !key.startsWith('interaction.')
         }),
       )
       if (keys.size === 0) {
@@ -228,6 +241,7 @@ export class LyricDomRenderer {
     this.cancelTimeUpdate = undefined
 
     this.mode.dispose()
+    this.containerStyles.dispose()
     this.interactionStyles.dispose()
     this.container.dispose()
     this.releaseStyles?.()

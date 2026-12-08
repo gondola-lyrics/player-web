@@ -19,6 +19,11 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  mask-image: build-root-variable('container-fade-mask', none);
+  mask-mode: alpha;
+  mask-composite: intersect;
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
   color: inherit;
   font-family: inherit;
 }
