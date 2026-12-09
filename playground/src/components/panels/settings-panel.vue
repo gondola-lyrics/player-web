@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { ContentSlot } from '@gondola-lyrics/player/lyric'
+import type { ContentSlot, ListScrollScheduleMode } from '@gondola-lyrics/player/lyric'
 import type { useI18n } from '../../composables/useI18n'
 import type { usePlayer } from '../../composables/usePlayer'
 import type { useSettings } from '../../composables/useSettings'
 
-import { NButton, NCollapse, NCollapseItem, NForm, NFormItem, NInput, NInputNumber, NSelect, NSwitch } from 'naive-ui'
+import { NButton, NCollapse, NCollapseItem, NDivider, NForm, NFormItem, NInput, NInputNumber, NSelect, NSwitch } from 'naive-ui'
 import { computed } from 'vue'
 
 import ContentOrder from '../content-order.vue'
@@ -113,6 +113,34 @@ const drivers = computed(() => {
     { value: 'animation', label: props.i18n.t('settings.animation') },
     { value: 'timer', label: props.i18n.t('settings.timer') },
   ]
+})
+
+const scrollAnimation = computed(() => {
+  return list.value.scroll.animation
+})
+
+const scrollAnimationConfig = computed(() => {
+  return scrollConfig.value.scope('animation')
+})
+
+const scrollScheduleMode = computed<ListScrollScheduleMode>(() => {
+  const mode = scrollAnimation.value.schedule.mode
+  return mode === 'ripple' || mode === 'cascade' ? mode : 'uniform'
+})
+
+const scrollSchedule = computed(() => {
+  return scrollAnimation.value.schedule[scrollScheduleMode.value]
+})
+
+const scrollStagger = computed(() => {
+  const mode = scrollScheduleMode.value
+  return mode === 'uniform' ? undefined : scrollAnimation.value.schedule[mode]
+})
+
+const scrollSchedules = computed(() => {
+  return (['uniform', 'ripple', 'cascade'] as const).map((mode) => {
+    return { value: mode, label: props.i18n.t(`settings.scrollAnimation.${mode}`) }
+  })
 })
 
 const isFiniteNumber = (value: number | null): value is number => {
@@ -314,6 +342,39 @@ const updateAutoResume = (value: boolean) => {
 const updateResumeDelay = (value: number | null) => {
   if (isFiniteNumber(value)) {
     scrollConfig.value.merge('resume.delay', value)
+  }
+}
+
+const updateScrollAnimation = (enabled: boolean) => {
+  scrollAnimationConfig.value.merge('enabled', enabled)
+}
+
+const updateScrollDuration = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge('driver.transition.duration', value)
+  }
+}
+
+const updateScrollEasing = (value: string) => {
+  scrollAnimationConfig.value.merge('driver.transition.easing', value)
+}
+
+const updateScrollSchedule = (value: unknown) => {
+  if (value === 'uniform' || value === 'ripple' || value === 'cascade') {
+    scrollAnimationConfig.value.merge('schedule.mode', value)
+  }
+}
+
+const updateScrollDelay = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge(`schedule.${scrollScheduleMode.value}.delay`, value)
+  }
+}
+
+const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
+  const mode = scrollScheduleMode.value
+  if (mode !== 'uniform' && isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge(`schedule.${mode}.${field}`, value)
   }
 }
 </script>
@@ -608,6 +669,94 @@ const updateResumeDelay = (value: number | null) => {
           <NInputNumber :value="list.scroll.resume.delay" :min="0" :step="250" @update:value="updateResumeDelay" />
         </NFormItem>
         <div class="field-hint reset-hint">{{ i18n.t('settings.resumeHint') }}</div>
+
+        <NDivider title-placement="left">{{ i18n.t('settings.scrollAnimation.title') }}</NDivider>
+
+        <NFormItem :label="i18n.t('settings.scrollAnimation.enabled')">
+          <NSwitch :value="scrollAnimation.enabled" :aria-label="i18n.t('settings.scrollAnimation.enabled')" @update:value="updateScrollAnimation" />
+        </NFormItem>
+
+        <NFormItem :label="i18n.t('settings.scrollAnimation.duration')">
+          <div class="full-width">
+            <NInputNumber
+              :value="scrollAnimation.driver.transition.duration"
+              :disabled="!scrollAnimation.enabled"
+              :min="0"
+              :step="50"
+              :precision="0"
+              :aria-label="i18n.t('settings.scrollAnimation.duration')"
+              @update:value="updateScrollDuration"
+            />
+            <div class="field-hint">{{ i18n.t('settings.scrollAnimation.durationHint') }}</div>
+          </div>
+        </NFormItem>
+
+        <NFormItem :label="i18n.t('settings.scrollAnimation.easing')">
+          <NInput
+            :value="scrollAnimation.driver.transition.easing"
+            :disabled="!scrollAnimation.enabled"
+            :aria-label="i18n.t('settings.scrollAnimation.easing')"
+            placeholder="ease"
+            @update:value="updateScrollEasing"
+          />
+        </NFormItem>
+
+        <NFormItem :label="i18n.t('settings.scrollAnimation.mode')">
+          <div class="full-width">
+            <NSelect
+              :value="scrollScheduleMode"
+              :options="scrollSchedules"
+              :disabled="!scrollAnimation.enabled"
+              :aria-label="i18n.t('settings.scrollAnimation.mode')"
+              @update:value="updateScrollSchedule"
+            />
+            <div class="field-hint">{{ i18n.t(`settings.scrollAnimation.${scrollScheduleMode}Hint`) }}</div>
+          </div>
+        </NFormItem>
+
+        <div :key="scrollScheduleMode">
+          <NFormItem :label="i18n.t('settings.scrollAnimation.delay')">
+            <NInputNumber
+              :value="scrollSchedule.delay"
+              :disabled="!scrollAnimation.enabled"
+              :min="0"
+              :step="20"
+              :precision="0"
+              :aria-label="i18n.t('settings.scrollAnimation.delay')"
+              @update:value="updateScrollDelay"
+            />
+          </NFormItem>
+
+          <template v-if="scrollStagger">
+            <div class="field-pair">
+              <NFormItem :label="i18n.t('settings.scrollAnimation.range')">
+                <NInputNumber
+                  :value="scrollStagger.range"
+                  :disabled="!scrollAnimation.enabled"
+                  :min="0"
+                  :precision="0"
+                  :aria-label="i18n.t('settings.scrollAnimation.range')"
+                  @update:value="updateScrollStagger('range', $event)"
+                />
+              </NFormItem>
+              <NFormItem :label="i18n.t('settings.scrollAnimation.step')">
+                <NInputNumber
+                  :value="scrollStagger.step"
+                  :disabled="!scrollAnimation.enabled"
+                  :min="0"
+                  :step="10"
+                  :precision="0"
+                  :aria-label="i18n.t('settings.scrollAnimation.step')"
+                  @update:value="updateScrollStagger('step', $event)"
+                />
+              </NFormItem>
+            </div>
+            <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.staggerHint') }}</div>
+          </template>
+        </div>
+
+        <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.scheduleHint') }}</div>
+
         <NButton size="small" secondary @click="settings.reset('renderer')">
           {{ i18n.t('settings.reset') }}
         </NButton>

@@ -118,6 +118,23 @@ export const EN = {
   'settings.autoResume': 'Resume following automatically',
   'settings.resumeDelay': 'Resume delay (ms)',
   'settings.resumeHint': 'Seeking or changing lyrics always resumes following.',
+  'settings.scrollAnimation.title': 'Scroll animation',
+  'settings.scrollAnimation.enabled': 'Animate scrolling',
+  'settings.scrollAnimation.duration': 'Scroll duration (ms)',
+  'settings.scrollAnimation.durationHint': 'Set to 0 to disable motion transitions. When enabled, manual browsing uses 200 ms.',
+  'settings.scrollAnimation.easing': 'Scroll easing',
+  'settings.scrollAnimation.mode': 'Start order',
+  'settings.scrollAnimation.uniform': 'Together',
+  'settings.scrollAnimation.ripple': 'Ripple',
+  'settings.scrollAnimation.cascade': 'Cascade',
+  'settings.scrollAnimation.uniformHint': 'All rows start moving together.',
+  'settings.scrollAnimation.rippleHint': 'Starts spread above and below the current lyric.',
+  'settings.scrollAnimation.cascadeHint': 'Rows start in the scroll direction, making room for those that follow.',
+  'settings.scrollAnimation.delay': 'Start delay (ms)',
+  'settings.scrollAnimation.range': 'Stagger range (rows)',
+  'settings.scrollAnimation.step': 'Delay per row (ms)',
+  'settings.scrollAnimation.staggerHint': 'Rows beyond the range share the maximum delay. Set range or interval to 0 to start together.',
+  'settings.scrollAnimation.scheduleHint': 'Start delays apply only to automatic following, without delaying manual browsing or its return.',
 }
 
 export type MessageKey = keyof typeof EN
