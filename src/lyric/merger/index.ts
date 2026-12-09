@@ -1,0 +1,1 @@
+export { LyricMerger } from './merger'

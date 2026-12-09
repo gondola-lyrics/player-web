@@ -28,23 +28,23 @@ npm install @gondola-lyrics/kit
 | List display      | Configurable alignment, row spacing, automatic following, manual browsing, and distance blur |
 | Line interaction  | Click and context-menu events, optional text selection, and hover/pressed states             |
 
-The library separates playback state from rendering: `LyricCorePlayer` manages the playback clock and active line resolution, while `LyricDomRenderer` renders that state in the browser.
+The library separates playback state from rendering: `LyricPlayer` manages the playback clock and active line resolution, while `LyricRenderer` renders that state in the browser.
 
 ## Usage
 
 > [!IMPORTANT]
 > This package is **ESM-only**. If you are using a TypeScript bundler, set `"moduleResolution": "bundler"` in your `tsconfig.json`.
 
-`LyricDomRenderer` runs in modern browsers supporting `ResizeObserver`, the Web Animations API, Constructable Stylesheets (`adoptedStyleSheets`), CSS Masks, `Intl.Segmenter`, and `structuredClone`.
+`LyricRenderer` runs in modern browsers supporting `ResizeObserver`, the Web Animations API, Constructable Stylesheets (`adoptedStyleSheets`), CSS Masks, `Intl.Segmenter`, and `structuredClone`.
 
-Initialize `LyricCorePlayer` and `LyricDomRenderer`, load a parsed `EnrichedLyric`, and control the playback clock:
+Initialize `LyricPlayer` and `LyricRenderer`, load a parsed `EnrichedLyric`, and control the playback clock:
 
 ```ts
 import { parseLrc } from '@gondola-lyrics/kit'
-import { LyricCorePlayer, LyricDomRenderer } from '@gondola-lyrics/player'
+import { LyricPlayer, LyricRenderer } from '@gondola-lyrics/player'
 
-const core = new LyricCorePlayer()
-const renderer = new LyricDomRenderer(core)
+const core = new LyricPlayer()
+const renderer = new LyricRenderer(core)
 
 const { lyric } = parseLrc({
   original: '[00:01.00]Follow the light\n[00:04.00]Into the morning',
@@ -106,7 +106,7 @@ content.reset('style.font.size')
 renderer.config.resolve('modes.list.content.style.font.size', 'common.content.style.font.size') // => 36
 ```
 
-Resetting a mode override restores inheritance from `common.content`. See the typed [core settings](./src/lyric/core/player/config.ts) and [renderer settings](./src/lyric/renderer/dom/config.ts) for the complete schema.
+Resetting a mode override restores inheritance from `common.content`. See the typed [core settings](./src/lyric/player/config.ts) and [renderer settings](./src/lyric/renderer/config.ts) for the complete schema.
 
 ### Content and Layout
 
@@ -192,7 +192,7 @@ renderer.event.add('line-click', (line) => {
 })
 ```
 
-Call `event.preventDefault()` inside a `line-context-menu` listener if you render a custom context menu. Core line events expose display matches and original timing matches separately; see the [core event signatures](./src/lyric/core/player/events.ts) and [renderer event signatures](./src/lyric/renderer/dom/events.ts) for full parameter types.
+Call `event.preventDefault()` inside a `line-context-menu` listener if you render a custom context menu. Core line events expose display matches and original timing matches separately; see the [core event signatures](./src/lyric/player/events.ts) and [renderer event signatures](./src/lyric/renderer/events.ts) for full parameter types.
 
 ### Cleanup
 

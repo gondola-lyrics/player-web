@@ -1,11 +1,11 @@
-import type { LyricCorePlayerConfig, LyricDomRenderer, LyricDomRendererConfig } from '@gondola-lyrics/player/lyric'
+import type { LyricPlayerConfig, LyricRenderer, LyricRendererConfig } from '@gondola-lyrics/player/lyric'
 import type { usePlayer } from './usePlayer'
 
 import { onScopeDispose, ref, shallowRef } from 'vue'
 
 import { readRecord, readStorage, writeStorage } from '../lib/storage'
 
-export const RENDERER_PRESET: LyricDomRendererConfig = {
+export const RENDERER_PRESET: LyricRendererConfig = {
   common: { content: { style: { font: { size: 38, weight: 500 } } } },
 }
 
@@ -21,7 +21,7 @@ const readLegacyContent = (line: unknown, word?: unknown) => {
   } as const
 }
 
-const restoreRendererConfig = (config: LyricDomRenderer['config'], saved: Record<string, unknown>) => {
+const restoreRendererConfig = (config: LyricRenderer['config'], saved: Record<string, unknown>) => {
   const renderer = readRecord(saved.renderer)
   const common = readRecord(renderer.common)
   const list = readRecord(readRecord(renderer.modes).list)
@@ -47,7 +47,7 @@ const restoreRendererConfig = (config: LyricDomRenderer['config'], saved: Record
       },
     },
   })
-  config.merge(renderer as LyricDomRendererConfig)
+  config.merge(renderer as LyricRendererConfig)
 }
 
 const pickOverrides = (current: object, defaults: object): Record<string, unknown> => {
@@ -101,7 +101,7 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
   core.config.merge({
     ...savedCore,
     driver: savedCore.driver === 'animation' || savedCore.driver === 'timer' ? savedCore.driver : undefined,
-  } as LyricCorePlayerConfig)
+  } as LyricPlayerConfig)
   restoreRendererConfig(renderer.config, saved)
 
   const coreConfig = shallowRef(core.config.current)
