@@ -12,6 +12,7 @@ export interface ListDuetConfig {
    * @default true
    */
   enabled?: boolean
+
   /**
    * Infers missing main-line alignment when the lyric declares multiple distinct agents.
    * Lead singers alternate sides on identity changes, while GROUP agents stay left without advancing alternation.
@@ -20,6 +21,7 @@ export interface ListDuetConfig {
    * @default true
    */
   inferFromAgents?: boolean
+
   /**
    * Opposite-side padding as a percentage of the list width when any group is right-aligned.
    * Values are clamped to 0–50; non-finite values fall back to the default, and explicit center alignment keeps the full width.
@@ -40,12 +42,14 @@ export interface ListBlurConfig {
    * @default true
    */
   enabled?: boolean
+
   /**
    * Maximum blur radius in CSS pixels, clamped to zero or greater.
    *
    * @default 4.5
    */
   max?: number
+
   /**
    * Gaussian distance scale in rows; larger values keep more neighboring rows clear.
    * Non-positive or non-finite values fall back to the default.
@@ -53,6 +57,7 @@ export interface ListBlurConfig {
    * @default 2.2
    */
   spread?: number
+
   /**
    * Filter transitions independent of scroll timing and disabled for reduced motion.
    */
@@ -64,6 +69,7 @@ export interface ListBlurConfig {
      * @default 250
      */
     duration?: number
+
     /**
      * CSS timing function passed directly to the browser.
      *
@@ -73,46 +79,125 @@ export interface ListBlurConfig {
   }
 }
 
+export type ListScrollDriverMode = 'transition'
+export type ListScrollScheduleMode = 'uniform' | 'ripple' | 'cascade'
+
 /**
- * Scroll transitions for automatic following and manual browsing.
+ * CSS motion shared by all rows, independently of their start times.
  */
-export interface ListScrollAnimationConfig {
+export interface ListScrollTransitionConfig {
   /**
-   * Enables scroll transitions unless reduced motion is requested.
-   *
-   * @default true
-   */
-  enabled?: boolean
-  /**
-   * `'uniform'` starts all row transitions together.
-   *
-   * @default 'uniform'
-   */
-  mode?: 'uniform'
-  /**
-   * Automatic scroll duration in milliseconds, with values at or below zero disabling transitions.
+   * Duration in milliseconds; non-finite values use the default and non-positive values disable scroll animation.
    * Manual browsing uses 200 ms while transitions are enabled.
    *
    * @default 500
    */
   duration?: number
+
   /**
    * CSS timing function passed directly to the browser.
    *
    * @default 'ease'
    */
   easing?: string
+}
+
+/**
+ * Controls how each row moves toward its target position.
+ */
+export interface ListScrollDriverConfig {
   /**
-   * Timing for rows that move together.
+   * Invalid runtime values fall back to `'transition'`.
+   *
+   * @default 'transition'
    */
-  uniform?: {
-    /**
-     * Delay in milliseconds before automatic scrolling starts.
-     *
-     * @default 0
-     */
-    delay?: number
-  }
+  mode?: ListScrollDriverMode
+
+  /**
+   * Used when `mode` is `'transition'`; omitted fields use their defaults.
+   */
+  transition?: ListScrollTransitionConfig
+}
+
+/**
+ * Shared start time for automatically following rows.
+ */
+export interface ListScrollUniformScheduleConfig {
+  /**
+   * Base wait in milliseconds before any staggering; negative values clamp to zero and non-finite values use the default.
+   *
+   * @default 0
+   */
+  delay?: number
+}
+
+/**
+ * Caps staggering so distant rows do not accumulate unbounded delays.
+ */
+export interface ListScrollStaggerScheduleConfig extends ListScrollUniformScheduleConfig {
+  /**
+   * Maximum stagger step count, rounded down and clamped to zero or greater; zero disables staggering.
+   * Non-finite values use the mode's default.
+   *
+   * @default 5 for ripple, 4 for cascade
+   */
+  range?: number
+
+  /**
+   * Additional milliseconds per stagger step; non-positive values disable staggering and non-finite values use the mode's default.
+   *
+   * @default 40 for ripple, 50 for cascade
+   */
+  step?: number
+}
+
+/**
+ * Each mode retains its settings when another schedule is selected.
+ */
+export interface ListScrollScheduleConfig {
+  /**
+   * Selects the start order for automatic following; invalid runtime values fall back to `'uniform'`.
+   *
+   * @default 'uniform'
+   */
+  mode?: ListScrollScheduleMode
+
+  /**
+   * Starts all rows after the same base delay.
+   */
+  uniform?: ListScrollUniformScheduleConfig
+
+  /**
+   * Spreads starts symmetrically from the target anchor by row distance.
+   */
+  ripple?: ListScrollStaggerScheduleConfig
+
+  /**
+   * Starts upper rows first when moving up and lower rows first when moving down.
+   */
+  cascade?: ListScrollStaggerScheduleConfig
+}
+
+/**
+ * Moves each main line, its backgrounds, and its annotations as one row.
+ */
+export interface ListScrollAnimationConfig {
+  /**
+   * Disabling animation preserves pending background clearance unless reduced motion is requested.
+   *
+   * @default true
+   */
+  enabled?: boolean
+
+  /**
+   * Motion settings shared by all rows, independent of their start order.
+   */
+  driver?: ListScrollDriverConfig
+
+  /**
+   * Applies only during automatic following; background clearance and scheduled delays use the later start time.
+   */
+  schedule?: ListScrollScheduleConfig
 }
 
 /**
@@ -123,6 +208,7 @@ export interface ListModeConfig {
    * Each omitted field inherits from `common.content`.
    */
   content?: ContentConfig
+
   /**
    * Row spacing and duet positioning.
    */
@@ -133,11 +219,13 @@ export interface ListModeConfig {
      * @default 24
      */
     gap?: number
+
     /**
      * Main-line positioning shared by all attached background vocals and annotations.
      */
     duet?: ListDuetConfig
   }
+
   /**
    * Row effects driven by the list's focus and browsing state.
    */
@@ -147,6 +235,7 @@ export interface ListModeConfig {
      */
     blur?: ListBlurConfig
   }
+
   /**
    * Automatic following, manual browsing, and scroll transitions.
    */
@@ -157,12 +246,14 @@ export interface ListModeConfig {
      * @default true
      */
     follow?: boolean
+
     /**
      * Target position for the center of the main text or interlude, clamped to 0–100% of viewport height.
      *
      * @default 50
      */
     anchor?: number
+
     /**
      * Automatic return to the playback anchor after manual browsing.
      */
@@ -173,6 +264,7 @@ export interface ListModeConfig {
        * @default true
        */
       enabled?: boolean
+
       /**
        * Delay in milliseconds after manual input ends, clamped to zero or greater.
        *
@@ -180,6 +272,7 @@ export interface ListModeConfig {
        */
       delay?: number
     }
+
     /**
      * Scroll transitions for automatic following and manual browsing.
      */
@@ -207,10 +300,16 @@ export const DEFAULT: ListModeConfigRequired = Object.freeze({
     resume: Object.freeze({ enabled: true, delay: 3000 }),
     animation: Object.freeze({
       enabled: true,
-      mode: 'uniform',
-      duration: 500,
-      easing: 'ease',
-      uniform: Object.freeze({ delay: 0 }),
+      driver: Object.freeze({
+        mode: 'transition',
+        transition: Object.freeze({ duration: 500, easing: 'ease' }),
+      }),
+      schedule: Object.freeze({
+        mode: 'uniform',
+        uniform: Object.freeze({ delay: 0 }),
+        ripple: Object.freeze({ delay: 0, range: 5, step: 40 }),
+        cascade: Object.freeze({ delay: 0, range: 4, step: 50 }),
+      }),
     }),
   }),
 })
