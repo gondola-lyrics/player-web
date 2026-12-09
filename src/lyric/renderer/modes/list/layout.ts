@@ -120,6 +120,27 @@ export class ListLayout {
     }
   }
 
+  private freezePositions() {
+    const view = this.content.ownerDocument.defaultView
+    if (!view) {
+      return
+    }
+
+    const transforms = this.rows.map((row) => view.getComputedStyle(row.element).transform)
+
+    this.content.removeAttribute('animatable')
+    this.clearRowDelays()
+
+    for (const [index, row] of this.rows.entries()) {
+      row.element.style.transform = transforms[index]!
+      row.renderedY = undefined
+    }
+    this.offset = undefined
+
+    // Commit the frozen positions so unchanged targets can start new transitions with only background clearance.
+    void this.content.offsetHeight
+  }
+
   private applyOffset(offset: number) {
     if (offset === this.offset) {
       return
@@ -185,7 +206,8 @@ export class ListLayout {
     const desired = (height * anchor) / 100 - row.anchor
     const offset = options.follow ? desired : Math.min(0, Math.max(height - this.height, desired))
 
-    const backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay)
+    let backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay)
+    const wasScrolling = this.animation.enabled && this.animation.driver.transition.duration > 0
     const configChanged = config.animation !== this.animationConfig
     if (configChanged) {
       this.animation = resolveScrollAnimation(config.animation)
@@ -202,6 +224,11 @@ export class ListLayout {
       this.clearRowDelays()
       this.applyOffset(offset)
       return
+    }
+
+    if (wasScrolling && !scrolling && backgroundDelay > 0) {
+      this.freezePositions()
+      backgroundDelay = Math.max(0, this.delayUntil - performance.now())
     }
 
     const stationary = offset === this.offset
