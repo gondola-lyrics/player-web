@@ -1,14 +1,10 @@
-import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model/enriched'
+import type { RenderMode } from './types'
 
 export interface LyricRendererEventMap {
   /**
-   * Reports the clicked source, its containing row's zero-based index, and the original mouse event.
+   * Emitted after the active render mode is replaced or cleared via `setMode()`.
    */
-  'line-click': (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => void
-  /**
-   * Reports the source, zero-based row index, and original event so listeners can cancel the browser menu.
-   */
-  'line-context-menu': (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => void
+  'mode-change': (current: RenderMode | null, previous: RenderMode | null) => void
   /**
    * Emitted once after cleanup and before renderer listeners are removed.
    */

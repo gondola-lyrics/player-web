@@ -1,6 +1,6 @@
 import type { BackgroundConfigRequired } from './config'
 
-import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/css'
+import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/style/css'
 
 import { DEFAULT } from './config'
 

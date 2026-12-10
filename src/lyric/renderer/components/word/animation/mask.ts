@@ -3,7 +3,7 @@ import type { TimeCue } from '@root/lyric/renderer/timeline'
 
 import { getTimeRangeProgress } from '@gondola-lyrics/model/common'
 
-import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/css'
+import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/style/css'
 
 const MASKED_CLASS = buildClassName('masked')
 const MASK_ACTIVE_OPACITY = `var(${buildRootVariableKey('mask-active-opacity')}, 1)`

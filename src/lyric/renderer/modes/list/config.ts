@@ -1,5 +1,9 @@
-import type { DeepRequired } from '@root/utils'
-import type { ContentConfig, ContentConfigRequired } from '@root/lyric/renderer/components/line/config'
+import type { ConfigManager, DeepRequired, NestedKeys } from '@root/utils'
+import type { ContentConfig } from '@root/lyric/renderer/components/line/config'
+import type { RendererInteractionConfig } from '@root/lyric/renderer/components/line/interaction/config'
+
+import { DEFAULT as CONTENT_DEFAULT } from '@root/lyric/renderer/components/line/config'
+import { DEFAULT as INTERACTION_DEFAULT } from '@root/lyric/renderer/components/line/interaction/config'
 
 /**
  * Positions each main line and its attached backgrounds as one vocal group.
@@ -201,13 +205,18 @@ export interface ListScrollAnimationConfig {
 }
 
 /**
- * Content overrides, row layout, and scrolling for list display.
+ * Content, interaction, row layout, and scrolling settings for list display.
  */
 export interface ListModeConfig {
   /**
-   * Each omitted field inherits from `common.content`.
+   * Text display, appearance, annotations, background vocals, and word effects.
    */
   content?: ContentConfig
+
+  /**
+   * Source event switches, text selection, and pointer feedback.
+   */
+  interaction?: RendererInteractionConfig
 
   /**
    * Row spacing and duet positioning.
@@ -281,10 +290,12 @@ export interface ListModeConfig {
 }
 
 export type ListModeConfigRequired = DeepRequired<ListModeConfig>
+export type ListModeConfigKeys = NestedKeys<ListModeConfig>
+export type ListModeConfigManager = ConfigManager<ListModeConfigRequired, ListModeConfig>
 
 export const DEFAULT: ListModeConfigRequired = Object.freeze({
-  // Keep overrides empty so per-field resolution can inherit shared settings.
-  content: Object.freeze({}) as ContentConfigRequired,
+  content: CONTENT_DEFAULT,
+  interaction: INTERACTION_DEFAULT,
   layout: Object.freeze({ gap: 24, duet: Object.freeze({ enabled: true, inferFromAgents: true, inset: 15 }) }),
   effect: Object.freeze({
     blur: Object.freeze({

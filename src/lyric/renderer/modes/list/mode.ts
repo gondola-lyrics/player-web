@@ -1,42 +1,55 @@
-import type { RenderChanges } from '@root/lyric/renderer/types'
-import type { LyricRendererConfigKeys } from '@root/lyric/renderer/config'
-import type { RenderContext } from '@root/lyric/renderer/context'
-import type { RenderMode } from '@root/lyric/renderer/modes/types'
-import type { ListModeConfigRequired } from './config'
+import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model/enriched'
+import type { RenderChanges, RenderHost, RenderMode } from '@root/lyric/renderer/types'
+import type { ListModeConfig, ListModeConfigKeys, ListModeConfigManager, ListModeConfigRequired } from './config'
+import type { ListModeEventMap } from './events'
 import type { ListLayoutReason } from './schedule'
 
 import { TimingLevel } from '@gondola-lyrics/model/common'
 
-import { buildClassName } from '@root/lyric/renderer/css'
 import { LineElement } from '@root/lyric/renderer/components/line'
 import { resolveContentDisplay } from '@root/lyric/renderer/components/line/content'
+import { applyLineInteraction, clearLineInteraction } from '@root/lyric/renderer/components/line/interaction/style'
+import { buildClassName } from '@root/lyric/renderer/style/css'
 import { RenderTimeline } from '@root/lyric/renderer/timeline'
+import { ConfigManager, Event } from '@root/utils'
 
-import { DEFAULT } from './config'
 import { resolveLinePositions } from './alignment'
 import { ListBlur } from './blur'
+import { DEFAULT } from './config'
 import { ListLayout } from './layout'
 import { ListScroll } from './scroll'
-import { LAYOUT_STYLE_KEYS, buildListStyle } from './style'
+import { LAYOUT_STYLE_KEYS, buildListStyle, getListStyles } from './style'
 
 export class ListMode implements RenderMode {
-  private readonly element: HTMLDivElement
-  private readonly content: HTMLDivElement
-  private readonly observer: ResizeObserver
+  readonly id = 'list'
+  /**
+   * Live list content, interaction, layout, blur, and scroll settings.
+   */
+  readonly config: ListModeConfigManager
+  /**
+   * Line interaction and disposal notifications for this list mode instance.
+   */
+  readonly event = new Event<ListModeEventMap>()
 
-  private readonly layout: ListLayout
-  private readonly scroll: ListScroll
-  private readonly blur: ListBlur
   private readonly timeline = new RenderTimeline()
 
-  private fonts: FontFaceSet
+  private host?: RenderHost
+  private element?: HTMLDivElement
+  private content?: HTMLDivElement
+  private observer?: ResizeObserver
+  private layout?: ListLayout
+  private scroll?: ListScroll
+  private blur?: ListBlur
+  private fonts?: FontFaceSet
   private motionView: Window | null = null
   private reducedMotion?: MediaQueryList
 
   private lines: LineElement[] = []
   private duet?: ListModeConfigRequired['layout']['duet']
+  private pendingConfigChanges = new Set<ListModeConfigKeys>()
 
   private styleInitialized = false
+  private interactionDirty = true
   private layoutDirty = true
   private positionsDirty = true
   private positionDelay = 0
@@ -48,27 +61,25 @@ export class ListMode implements RenderMode {
   private browsing = false
   private isDisposed = false
 
-  constructor(private readonly context: RenderContext) {
-    this.element = context.document.createElement('div')
-    this.element.className = buildClassName('container')
+  constructor(config?: ListModeConfig) {
+    this.config = new ConfigManager<ListModeConfigRequired, ListModeConfig>(DEFAULT, config)
+  }
 
-    this.content = context.document.createElement('div')
-    this.content.className = buildClassName('list-content')
-    this.element.appendChild(this.content)
-    context.container.element.appendChild(this.element)
+  private handleConfigUpdate = (keys: Set<ListModeConfigKeys>) => {
+    if (!this.host || this.isDisposed) {
+      return
+    }
 
-    this.layout = new ListLayout(this.content)
-    this.scroll = new ListScroll(this.element, context.requestUpdate)
-    this.blur = new ListBlur(this.content)
-    this.observer = new ResizeObserver(this.handleSizeChange)
-    this.fonts = context.document.fonts
-    this.fonts.addEventListener('loadingdone', this.handleSizeChange)
+    for (const key of keys) {
+      this.pendingConfigChanges.add(key)
+    }
+    this.host.requestUpdate()
   }
 
   private handleSizeChange = () => {
-    if (!this.isDisposed) {
+    if (this.host && !this.isDisposed) {
       this.layoutDirty = true
-      this.context.requestUpdate()
+      this.host.requestUpdate()
     }
   }
 
@@ -78,20 +89,38 @@ export class ListMode implements RenderMode {
   }
 
   private handleMotionChange = () => {
-    if (!this.isDisposed) {
-      this.context.requestUpdate()
+    if (this.host && !this.isDisposed) {
+      this.host.requestUpdate()
+    }
+  }
+
+  private handleLineClick = (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => {
+    const { enabled, click } = this.config.current.interaction.line
+    if (!this.isDisposed && enabled && click.enabled) {
+      this.event.emit('line-click', line, index, event)
+    }
+  }
+
+  private handleLineContextMenu = (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => {
+    const { enabled, context } = this.config.current.interaction.line
+    if (!this.isDisposed && enabled && context.enabled) {
+      this.event.emit('line-context-menu', line, index, event)
     }
   }
 
   private rebuildLines() {
+    if (!this.host || !this.observer || !this.layout || !this.content || !this.scroll) {
+      return
+    }
+
     this.observer.disconnect()
     this.layout.clear()
     for (const line of this.lines) {
       line.dispose()
     }
 
-    const { document, player, config, onLineClick, onLineContextMenu } = this.context
-    const display = resolveContentDisplay(config, 'list')
+    const { document, player } = this.host
+    const display = resolveContentDisplay(this.config.current.content)
     this.lines = player.currentInfo.lines.map((line, index) => {
       return new LineElement(
         document,
@@ -99,8 +128,8 @@ export class ListMode implements RenderMode {
         index,
         display,
         {
-          click: onLineClick,
-          contextMenu: onLineContextMenu,
+          click: this.handleLineClick,
+          contextMenu: this.handleLineContextMenu,
         },
         this.handleActiveChange,
       )
@@ -116,19 +145,27 @@ export class ListMode implements RenderMode {
   }
 
   private syncFonts() {
-    const fonts = this.context.document.fonts
+    if (!this.host) {
+      return
+    }
+
+    const fonts = this.host.document.fonts
     if (fonts === this.fonts) {
       return
     }
 
-    this.fonts.removeEventListener('loadingdone', this.handleSizeChange)
+    this.fonts?.removeEventListener('loadingdone', this.handleSizeChange)
     this.fonts = fonts
     this.fonts.addEventListener('loadingdone', this.handleSizeChange)
     this.layoutDirty = true
   }
 
   private syncMotionPreference() {
-    const view = this.context.document.defaultView
+    if (!this.host) {
+      return
+    }
+
+    const view = this.host.document.defaultView
     if (view === this.motionView) {
       return
     }
@@ -140,32 +177,39 @@ export class ListMode implements RenderMode {
     this.reducedMotion?.addEventListener('change', this.handleMotionChange)
   }
 
-  private updateStyle(changes: RenderChanges<LyricRendererConfigKeys>) {
+  private updateInteraction(configChanges: ReadonlySet<ListModeConfigKeys>) {
+    if (!this.host || (!this.interactionDirty && !configChanges.has('interaction'))) {
+      return
+    }
+
+    applyLineInteraction(this.host.element, this.config.current.interaction)
+    this.interactionDirty = false
+  }
+
+  private updateStyle(configChanges: ReadonlySet<ListModeConfigKeys>) {
     if (
-      this.styleInitialized &&
-      !changes.config.has('common.content') &&
-      !changes.config.has('modes.list.content') &&
-      !changes.config.has('modes.list.layout.duet')
+      !this.host ||
+      (this.styleInitialized && !configChanges.has('content') && !configChanges.has('interaction') && !configChanges.has('layout.duet'))
     ) {
       return
     }
 
-    const changed = this.context.container.updateStyle(buildListStyle(this.context.config))
+    const changed = this.host.updateVariables(buildListStyle(this.config))
     this.styleInitialized = true
     if (LAYOUT_STYLE_KEYS.some((key) => changed.has(key))) {
       this.layoutDirty = true
     }
   }
 
-  private syncContent(changes: RenderChanges<LyricRendererConfigKeys>) {
+  private syncContent(changes: RenderChanges, configChanges: ReadonlySet<ListModeConfigKeys>) {
     this.syncFonts()
     this.syncMotionPreference()
 
     let timeCuesChanged = changes.lyric
     if (changes.lyric) {
       this.rebuildLines()
-    } else if (changes.config.has('common.content') || changes.config.has('modes.list.content')) {
-      const display = resolveContentDisplay(this.context.config, 'list')
+    } else if (configChanges.has('content')) {
+      const display = resolveContentDisplay(this.config.current.content)
       for (const line of this.lines) {
         const changed = line.updateConfig(display)
         this.layoutDirty ||= changed.layout
@@ -179,13 +223,16 @@ export class ListMode implements RenderMode {
   }
 
   private updateAlignment() {
-    const { player, config } = this.context
-    const duet = config.current.modes.list.layout.duet
+    if (!this.host || !this.content) {
+      return
+    }
+
+    const duet = this.config.current.layout.duet
     if (duet === this.duet) {
       return
     }
 
-    const positions = resolveLinePositions(player.currentInfo, duet)
+    const positions = resolveLinePositions(this.host.player.currentInfo, duet)
     for (const [index, line] of this.lines.entries()) {
       const position = positions[index]!
       if (line.element.getAttribute('position') !== position) {
@@ -198,10 +245,14 @@ export class ListMode implements RenderMode {
   }
 
   private updateLineState(activeIndexes: readonly number[], currentIndexes: readonly number[], timeChanged: boolean) {
+    if (!this.host) {
+      return
+    }
+
     const active = new Set(activeIndexes)
     const current = new Set(currentIndexes)
-    const lyricTime = this.context.player.currentTime + this.context.player.currentOffset
-    const playing = this.context.player.currentPlaying
+    const lyricTime = this.host.player.currentTime + this.host.player.currentOffset
+    const playing = this.host.player.currentPlaying
 
     for (const [index, line] of this.lines.entries()) {
       line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
@@ -209,6 +260,10 @@ export class ListMode implements RenderMode {
   }
 
   private updateBackgrounds(immediate = false) {
+    if (!this.scroll) {
+      return
+    }
+
     const showAll = !this.following || this.scroll.isBrowsing
     for (const line of this.lines) {
       const changed = line.updateBackground(showAll, immediate)
@@ -229,7 +284,7 @@ export class ListMode implements RenderMode {
       return 'resume'
     }
 
-    if (this.positionsDirty && this.scroll.index === previousAnchor) {
+    if (this.positionsDirty && this.scroll?.index === previousAnchor) {
       return 'background'
     }
 
@@ -237,7 +292,11 @@ export class ListMode implements RenderMode {
   }
 
   private positionLines(reason: ListLayoutReason) {
-    const list = this.context.config.current.modes.list
+    if (!this.layout || !this.scroll) {
+      return
+    }
+
+    const list = this.config.current
     if (this.positionsDirty) {
       const gap = Number.isFinite(list.layout.gap) ? Math.max(0, list.layout.gap) : DEFAULT.layout.gap
       this.layout.arrange(gap)
@@ -252,31 +311,25 @@ export class ListMode implements RenderMode {
     this.positionDelay = 0
   }
 
-  private hasStoppedBackgroundTransition(changes: RenderChanges<LyricRendererConfigKeys>): boolean {
-    const changed =
-      changes.config.has('common.content.background.collapse.transition') || changes.config.has('modes.list.content.background.collapse.transition')
-    if (!changed) {
+  private hasStoppedBackgroundTransition(configChanges: ReadonlySet<ListModeConfigKeys>): boolean {
+    if (!configChanges.has('content.background.collapse.transition')) {
       return false
     }
 
-    const enabled = this.context.config.resolve(
-      'modes.list.content.background.collapse.transition.enabled',
-      'common.content.background.collapse.transition.enabled',
-    )
+    const { enabled, exit } = this.config.current.content.background.collapse.transition
     if (!enabled) {
       return true
     }
 
-    const duration = this.context.config.resolve(
-      'modes.list.content.background.collapse.transition.exit.duration',
-      'common.content.background.collapse.transition.exit.duration',
-    )
-
-    return Number.isFinite(duration) && duration <= 0
+    return Number.isFinite(exit.duration) && exit.duration <= 0
   }
 
-  private updateLayout(changes: RenderChanges<LyricRendererConfigKeys>, reason: ListLayoutReason) {
-    const layoutChanged = this.layoutDirty || changes.size || changes.config.has('modes.list.layout')
+  private updateLayout(changes: RenderChanges, configChanges: ReadonlySet<ListModeConfigKeys>, reason: ListLayoutReason) {
+    if (!this.element || !this.layout) {
+      return
+    }
+
+    const layoutChanged = this.layoutDirty || changes.size || configChanges.has('layout')
     if (layoutChanged) {
       this.viewportHeight = this.element.clientHeight
       for (const line of this.lines) {
@@ -288,14 +341,18 @@ export class ListMode implements RenderMode {
       this.positionsDirty = true
     }
 
-    const anchorChanged = changes.config.has('modes.list.scroll.anchor') || changes.config.has('modes.list.scroll.follow')
-    const immediate = layoutChanged || anchorChanged || changes.time || this.hasStoppedBackgroundTransition(changes)
+    const anchorChanged = configChanges.has('scroll.anchor') || configChanges.has('scroll.follow')
+    const immediate = layoutChanged || anchorChanged || changes.time || this.hasStoppedBackgroundTransition(configChanges)
 
     this.positionLines(immediate ? 'immediate' : reason)
   }
 
   private updateBlur(immediate = false) {
-    this.blur.update(this.lines, this.context.config.current.modes.list.effect.blur, {
+    if (!this.blur || !this.scroll) {
+      return
+    }
+
+    this.blur.update(this.lines, this.config.current.effect.blur, {
       follow: this.following,
       browsing: this.scroll.isBrowsing,
       immediate,
@@ -304,23 +361,113 @@ export class ListMode implements RenderMode {
   }
 
   /**
+   * Returns static CSS modules for the shared line components, interaction states, and list layout.
+   */
+  queryStyles(): readonly string[] {
+    return getListStyles()
+  }
+
+  /**
+   * Mounts the list viewport into the host element and binds document and configuration listeners.
+   */
+  mount(host: RenderHost) {
+    if (this.isDisposed) {
+      throw new Error('Cannot mount a disposed ListMode.')
+    }
+    if (this.host) {
+      throw new Error('ListMode is already mounted to a renderer.')
+    }
+
+    const document = host.document
+    const element = document.createElement('div')
+    element.className = buildClassName('container')
+
+    const content = document.createElement('div')
+    content.className = buildClassName('list-content')
+    element.appendChild(content)
+    host.element.appendChild(element)
+
+    this.host = host
+    this.element = element
+    this.content = content
+    this.layout = new ListLayout(content)
+    this.scroll = new ListScroll(element, host.requestUpdate)
+    this.blur = new ListBlur(content)
+    this.observer = new ResizeObserver(this.handleSizeChange)
+    this.fonts = document.fonts
+    this.fonts.addEventListener('loadingdone', this.handleSizeChange)
+    this.syncMotionPreference()
+
+    this.pendingConfigChanges = new Set()
+    this.styleInitialized = false
+    this.interactionDirty = true
+    this.layoutDirty = true
+    this.positionsDirty = true
+    this.positionDelay = 0
+    this.backgroundsDirty = true
+    this.blurDirty = true
+    this.duet = undefined
+    this.viewportHeight = 0
+    this.following = false
+    this.browsing = false
+
+    this.config.event.add('update', this.handleConfigUpdate)
+  }
+
+  /**
+   * Rebinds document-owned font and reduced-motion listeners after the host moves or refreshes.
+   */
+  refresh() {
+    if (!this.host || this.isDisposed) {
+      return
+    }
+
+    this.syncFonts()
+    this.syncMotionPreference()
+  }
+
+  /**
    * Preserves manual browsing across playback updates and keeps automatic return free of stagger delays.
    */
-  update(changes: RenderChanges<LyricRendererConfigKeys>) {
-    if (this.isDisposed) {
+  update(changes: RenderChanges) {
+    if (!this.host || !this.scroll || this.isDisposed) {
+      return
+    }
+
+    const configChanges = this.pendingConfigChanges
+    this.pendingConfigChanges = new Set()
+    const styleWasInitialized = this.styleInitialized
+
+    this.updateInteraction(configChanges)
+    this.updateStyle(configChanges)
+
+    const interactionOnly =
+      styleWasInitialized &&
+      configChanges.size > 0 &&
+      !changes.lyric &&
+      !changes.size &&
+      !changes.seek &&
+      !changes.time &&
+      !this.layoutDirty &&
+      !this.positionsDirty &&
+      !this.backgroundsDirty &&
+      !this.blurDirty &&
+      [...configChanges].every((key) => {
+        return key === 'interaction' || key.startsWith('interaction.')
+      })
+    if (interactionOnly) {
       return
     }
 
     const wasBrowsing = this.browsing
     const previousAnchor = this.scroll.index
-    this.updateStyle(changes)
 
-    const { currentInfo, activeIndexes, currentIndexes } = this.context.player
-    const list = this.context.config.current.modes.list
+    const { currentInfo, activeIndexes, currentIndexes } = this.host.player
+    const list = this.config.current
     const timed = currentInfo.timing === TimingLevel.LINE || currentInfo.timing === TimingLevel.WORD
     const follow = list.scroll.follow && timed
     this.following = follow
-    this.syncContent(changes)
+    this.syncContent(changes, configChanges)
 
     if (changes.seek) {
       this.scroll.reset()
@@ -332,10 +479,10 @@ export class ListMode implements RenderMode {
 
     this.updateAlignment()
     this.updateLineState(activeIndexes, currentIndexes, changes.time)
-    this.updateBackgrounds(changes.lyric || changes.time || changes.size || this.layoutDirty || changes.config.has('modes.list.layout'))
+    this.updateBackgrounds(changes.lyric || changes.time || changes.size || this.layoutDirty || configChanges.has('layout'))
 
     const reason = this.resolvePositionReason(wasBrowsing, previousAnchor)
-    this.updateLayout(changes, reason)
+    this.updateLayout(changes, configChanges, reason)
     this.updateBlur(changes.lyric || changes.time)
     this.timeline.sync()
   }
@@ -343,8 +490,12 @@ export class ListMode implements RenderMode {
   /**
    * Advances source highlights without applying follow delays to background-only layout changes.
    */
-  updateTime(lyricTime: number): number {
-    const next = this.timeline.updateTime(lyricTime, this.context.player.currentPlaying)
+  updateTime(lyricTime: number, _now: number): number {
+    if (!this.host || this.isDisposed) {
+      return Infinity
+    }
+
+    const next = this.timeline.updateTime(lyricTime, this.host.player.currentPlaying)
     if (this.backgroundsDirty) {
       this.updateBackgrounds()
       if (this.positionsDirty) {
@@ -360,15 +511,22 @@ export class ListMode implements RenderMode {
   }
 
   /**
-   * Releases document subscriptions and row state before removing the list.
+   * Detaches DOM nodes, observers, and configuration forwarding while preserving config and event listeners for reuse.
    */
-  dispose() {
-    this.isDisposed = true
-    this.observer.disconnect()
-    this.fonts.removeEventListener('loadingdone', this.handleSizeChange)
+  unmount() {
+    if (!this.host) {
+      return
+    }
+
+    this.config.event.remove('update', this.handleConfigUpdate)
+    this.pendingConfigChanges.clear()
+    clearLineInteraction(this.host.element)
+
+    this.observer?.disconnect()
+    this.fonts?.removeEventListener('loadingdone', this.handleSizeChange)
     this.reducedMotion?.removeEventListener('change', this.handleMotionChange)
-    this.scroll.dispose()
-    this.layout.clear()
+    this.scroll?.dispose()
+    this.layout?.clear()
     this.timeline.replace([])
 
     for (const line of this.lines) {
@@ -376,6 +534,32 @@ export class ListMode implements RenderMode {
     }
 
     this.lines = []
-    this.element.remove()
+    this.element?.remove()
+
+    this.host = undefined
+    this.element = undefined
+    this.content = undefined
+    this.observer = undefined
+    this.layout = undefined
+    this.scroll = undefined
+    this.blur = undefined
+    this.fonts = undefined
+    this.motionView = null
+    this.reducedMotion = undefined
+    this.duet = undefined
+  }
+
+  /**
+   * Permanently releases DOM state, subscriptions, and all mode event listeners.
+   */
+  dispose() {
+    if (this.isDisposed) {
+      return
+    }
+
+    this.isDisposed = true
+    this.unmount()
+    this.event.emit('dispose')
+    this.event.clear()
   }
 }

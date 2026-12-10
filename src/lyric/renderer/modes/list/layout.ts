@@ -2,7 +2,7 @@ import type { LineElement } from '@root/lyric/renderer/components/line'
 import type { ListModeConfigRequired } from './config'
 import type { ListLayoutReason, RowTimingPlan } from './schedule'
 
-import { buildLineVariableKey, buildRootVariableKey } from '@root/lyric/renderer/css'
+import { buildLineVariableKey, buildRootVariableKey } from '@root/lyric/renderer/style/css'
 
 import { DEFAULT } from './config'
 import { createRowTimingPlan, resolveScrollAnimation } from './schedule'

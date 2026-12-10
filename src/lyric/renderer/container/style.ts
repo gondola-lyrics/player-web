@@ -1,8 +1,12 @@
 import type { RendererContainerConfigRequired } from './config'
 
-import { buildRootVariableKey } from '@root/lyric/renderer/css'
+import { buildRootVariableKey } from '@root/lyric/renderer/style/css'
 
 import { DEFAULT } from './config'
+
+import containerStyle from './style.scss?inline'
+
+export const CONTAINER_STYLE = containerStyle
 
 const normalizeRange = (value: number, fallback: number): number => {
   return Number.isFinite(value) ? Math.min(50, Math.max(0, value)) : fallback

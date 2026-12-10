@@ -8,14 +8,15 @@ const src = resolve(root, 'src')
 const out = resolve(root, 'dist')
 
 const entries = {
-  index: 'index.ts',
-  lyric: 'lyric/index.ts',
-  utils: 'utils/index.ts',
+  lyric: resolve(src, 'lyric', 'index.ts'),
+  index: resolve(src, 'index.ts'),
 }
 
 await rm(out, { recursive: true, force: true })
 
 for (const [name, entry] of Object.entries(entries)) {
+  const isRoot = name === 'index'
+
   await build({
     root,
     configFile: false,
@@ -36,17 +37,15 @@ for (const [name, entry] of Object.entries(entries)) {
       sourcemap: true,
       reportCompressedSize: false,
       lib: {
-        entry: { [name]: resolve(src, entry) },
+        entry: { [name]: entry },
         formats: ['es'],
       },
       rolldownOptions: {
-        external: [/^@gondola-lyrics\/model(?:\/|$)/, '@root/utils'],
+        external: isRoot ? [/^@gondola-lyrics\/model(?:\/|$)/, '@root/lyric'] : [/^@gondola-lyrics\/model(?:\/|$)/],
         output: {
           entryFileNames: '[name].js',
           codeSplitting: false,
-          paths: {
-            '@root/utils': './utils.js',
-          },
+          paths: isRoot ? { '@root/lyric': './lyric.js' } : undefined,
         },
       },
     },

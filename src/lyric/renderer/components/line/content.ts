@@ -1,24 +1,24 @@
 import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model/enriched'
 import type { WordEffects } from '@root/lyric/renderer/components/word/config'
-import type { LyricRendererConfigManager, LyricRendererMode } from '@root/lyric/renderer/config'
-import type { LyricRendererEventMap } from '@root/lyric/renderer/events'
 import type { TimeCue } from '@root/lyric/renderer/timeline'
 import type { AnnotationConfig } from './annotation/config'
 import type { BackgroundConfigRequired } from './background/config'
-import type { ContentSlot, ContentUnit } from './config'
+import type { ContentConfigRequired, ContentSlot, ContentUnit } from './config'
 
 import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName } from '@root/lyric/renderer/css'
 import { TimedWords } from '@root/lyric/renderer/components/word'
+import { buildClassName } from '@root/lyric/renderer/style/css'
 
 import { AnnotationElement, resolveAnnotationText } from './annotation'
 import { DEFAULT_SORT } from './config'
 
+export type LineInteractionHandler = (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => void
+
 export interface LineInteractions {
-  click: LyricRendererEventMap['line-click']
-  contextMenu: LyricRendererEventMap['line-context-menu']
+  click: LineInteractionHandler
+  contextMenu: LineInteractionHandler
 }
 
 export interface ContentDisplay {
@@ -43,63 +43,18 @@ const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
 }
 
 /**
- * Resolves the mode's display settings with per-field fallbacks to the shared configuration.
+ * Normalizes a content configuration snapshot into the display settings consumed by line components.
  */
-export const resolveContentDisplay = (config: LyricRendererConfigManager, mode: LyricRendererMode): ContentDisplay => {
+export const resolveContentDisplay = (content: ContentConfigRequired): ContentDisplay => {
   return {
-    unit: config.resolve(`modes.${mode}.content.unit`, 'common.content.unit'),
-    sort: resolveSort(config.resolve(`modes.${mode}.content.sort`, 'common.content.sort')),
-    background: {
-      collapse: {
-        enabled: config.resolve(`modes.${mode}.content.background.collapse.enabled`, 'common.content.background.collapse.enabled'),
-        transition: {
-          enabled: config.resolve(
-            `modes.${mode}.content.background.collapse.transition.enabled`,
-            'common.content.background.collapse.transition.enabled',
-          ),
-          enter: {
-            duration: config.resolve(
-              `modes.${mode}.content.background.collapse.transition.enter.duration`,
-              'common.content.background.collapse.transition.enter.duration',
-            ),
-            easing: config.resolve(
-              `modes.${mode}.content.background.collapse.transition.enter.easing`,
-              'common.content.background.collapse.transition.enter.easing',
-            ),
-          },
-          exit: {
-            duration: config.resolve(
-              `modes.${mode}.content.background.collapse.transition.exit.duration`,
-              'common.content.background.collapse.transition.exit.duration',
-            ),
-            easing: config.resolve(
-              `modes.${mode}.content.background.collapse.transition.exit.easing`,
-              'common.content.background.collapse.transition.exit.easing',
-            ),
-          },
-        },
-      },
-    },
-    annotation: {
-      enabled: config.resolve(`modes.${mode}.content.annotation.enabled`, 'common.content.annotation.enabled'),
-      roman: {
-        enabled: config.resolve(`modes.${mode}.content.annotation.roman.enabled`, 'common.content.annotation.roman.enabled'),
-        language: config.resolve(`modes.${mode}.content.annotation.roman.language`, 'common.content.annotation.roman.language'),
-        scheme: config.resolve(`modes.${mode}.content.annotation.roman.scheme`, 'common.content.annotation.roman.scheme'),
-      },
-      translate: {
-        enabled: config.resolve(`modes.${mode}.content.annotation.translate.enabled`, 'common.content.annotation.translate.enabled'),
-        language: config.resolve(`modes.${mode}.content.annotation.translate.language`, 'common.content.annotation.translate.language'),
-      },
-    },
+    unit: content.unit,
+    sort: resolveSort(content.sort),
+    background: content.background,
+    annotation: content.annotation,
     effects: {
-      mask: config.resolve(`modes.${mode}.content.word.mask.enabled`, 'common.content.word.mask.enabled'),
-      float: {
-        enabled: config.resolve(`modes.${mode}.content.word.float.enabled`, 'common.content.word.float.enabled'),
-        from: config.resolve(`modes.${mode}.content.word.float.from`, 'common.content.word.float.from'),
-        to: config.resolve(`modes.${mode}.content.word.float.to`, 'common.content.word.float.to'),
-      },
-      emphasis: config.resolve(`modes.${mode}.content.word.emphasis.enabled`, 'common.content.word.emphasis.enabled'),
+      mask: content.word.mask.enabled,
+      float: content.word.float,
+      emphasis: content.word.emphasis.enabled,
     },
   }
 }

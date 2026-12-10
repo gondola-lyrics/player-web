@@ -37,14 +37,24 @@ The library separates playback state from rendering: `LyricPlayer` manages the p
 
 `LyricRenderer` runs in modern browsers supporting `ResizeObserver`, the Web Animations API, Constructable Stylesheets (`adoptedStyleSheets`), CSS Masks, `Intl.Segmenter`, and `structuredClone`.
 
-Initialize `LyricPlayer` and `LyricRenderer`, load a parsed `EnrichedLyric`, and control the playback clock:
+Initialize `LyricPlayer`, a display mode such as `ListMode`, and `LyricRenderer`, load a parsed `EnrichedLyric`, and control the playback clock:
 
 ```ts
 import { parseLrc } from '@gondola-lyrics/kit'
-import { LyricPlayer, LyricRenderer } from '@gondola-lyrics/player'
+import { ListMode, LyricPlayer, LyricRenderer } from '@gondola-lyrics/player'
 
 const core = new LyricPlayer()
-const renderer = new LyricRenderer(core)
+const list = new ListMode({
+  scroll: { follow: true },
+})
+const renderer = new LyricRenderer(core, list, {
+  container: {
+    fade: { enabled: true },
+  },
+})
+
+document.querySelector('#lyrics')?.appendChild(renderer.element)
+renderer.refresh()
 
 const { lyric } = parseLrc({
   original: '[00:01.00]Follow the light\n[00:04.00]Into the morning',
@@ -58,7 +68,7 @@ core.play(0)
 - **Time Units**: All timestamps and offsets use **milliseconds**.
 - **Lyric Loading**: `core.updateLyric()` expects a canonical `EnrichedLyric` with timed lines sorted by start time. Loading a lyric pauses the clock and resets its position to `0`; lyrics with a non-`VALID` status or an incompatible schema major version fall back to an empty lyric.
 - **Playback Clock**: `core.play()` advances the built-in clock at `1×` speed. To synchronize with an external media timeline or custom playback rate, call `core.seek(time)` on position updates and `core.pause()` when playback stops.
-- **Renderer Output**: `renderer.element` exposes the root DOM element bound to `core` (call `renderer.refresh()` if moved across viewports).
+- **Renderer Output**: `renderer.element` exposes the root DOM element bound to `core` (call `renderer.refresh()` after mounting or moving it across viewports). Swap display modes at runtime with `renderer.setMode(nextMode)` or detach the active mode with `renderer.setMode(null)`.
 
 ### Timing and Offsets
 
@@ -89,63 +99,63 @@ core.updateTempOffset(-100)
 
 ### Configuration
 
-Both `core.config` and `renderer.config` expose a uniform configuration API:
+`core.config`, `renderer.config`, and `list.config` expose the same configuration API:
 
 - **`merge()`**: Performs partial updates (passing `undefined` retains the existing value).
 - **`scope()`**: Creates a scoped view targeting a relative configuration path.
 - **`reset()`**: Restores library defaults (including overriding options passed to the constructor).
-- **`current`**: Exposes a frozen snapshot of the active configuration, keeping mode-specific overrides separate from inherited defaults.
+- **`current`**: Exposes a frozen snapshot of the active configuration.
 
 ```ts
-const content = renderer.config.scope('modes.list.content')
+const content = list.config.scope('content')
 content.merge('style.font.size', 42)
 
-renderer.config.resolve('modes.list.content.style.font.size', 'common.content.style.font.size') // => 42
+list.config.current.content.style.font.size // => 42
 
 content.reset('style.font.size')
-renderer.config.resolve('modes.list.content.style.font.size', 'common.content.style.font.size') // => 36
+list.config.current.content.style.font.size // => 30
 ```
 
-Resetting a mode override restores inheritance from `common.content`. See the typed [core settings](./src/lyric/player/config.ts) and [renderer settings](./src/lyric/renderer/config.ts) for the complete schema.
+See the typed [core settings](./src/lyric/player/config.ts), [renderer settings](./src/lyric/renderer/config.ts), and [list mode settings](./src/lyric/renderer/modes/list/config.ts) for the complete schema.
 
 ### Content and Layout
 
-`common.content` provides shared content defaults, and any omitted field in `modes.list.content` inherits from it. The renderer currently supports `'list'` mode.
+`renderer.config` controls host viewport settings such as container edge fade, while each display mode manages its own content, layout, scroll, effect, and interaction settings.
 
 ```ts
-renderer.config.merge({
-  common: {
-    content: {
-      unit: 'word',
-      sort: ['main', 'roman', 'translate'],
-      style: { font: { size: 36, weight: 500 } },
-      annotation: { translate: { language: 'zh-CN' } },
-      word: { float: { enabled: false } },
-    },
+renderer.config.merge('container.fade', {
+  enabled: true,
+  top: 12,
+  bottom: 12,
+})
+
+list.config.merge({
+  content: {
+    unit: 'word',
+    sort: ['main', 'roman', 'translate'],
+    style: { font: { size: 36, weight: 500 } },
+    annotation: { translate: { language: 'zh-CN' } },
+    word: { float: { enabled: false } },
   },
-  modes: {
-    list: {
-      layout: { align: 'center', gap: 24 },
-      scroll: { follow: true, anchor: 40, resume: { enabled: true, delay: 3000 } },
-    },
-  },
+  layout: { gap: 24, duet: { enabled: true } },
+  scroll: { follow: true, anchor: 40, resume: { enabled: true, delay: 3000 } },
 })
 ```
 
 - **Content**: Defaults to `'word'`, falling back to line-level rendering for lyrics without word timing. Set `unit: 'line'` to force plain line rendering. Word highlighting, floating, and emphasis effects are enabled by default.
 - **Annotations**: Default to the order `['roman', 'main', 'translate']`. Use `annotation.roman.enabled` and `annotation.translate.enabled` to toggle visibility (`sort` only controls ordering). Language preferences select matching tracks, and `annotation.roman.scheme` can restrict the romanization scheme.
-- **Layout & Scroll**: Defaults to left alignment, `30 px` main text, and a `24 px` row gap. `scroll.anchor` specifies the vertical anchor as a viewport height percentage (default: `50`).
+- **Layout & Scroll**: Defaults to `30 px` main text, a `24 px` row gap, and duet alignment enabled. `scroll.anchor` specifies the vertical anchor as a viewport height percentage (default: `50`).
 - **Manual Browsing**: User scrolling temporarily pauses automatic following. When following and auto-resume are enabled, it resumes after `scroll.resume.delay` (default: `3000 ms`).
-- **Background Vocals**: Controlled via `common.content.background.collapse` for automatic collapsing and transitions. Manual browsing and untimed lyrics expand the full group.
+- **Background Vocals**: Controlled via `content.background.collapse` for automatic collapsing and transitions. Manual browsing and untimed lyrics expand the full group.
 
 ### Line Interaction
 
 Main text and its annotations share a single content block, while background vocals and instrumental lines occupy their own blocks. Pointer feedback and mouse events apply to these blocks (including their background padding), leaving the rest of the row outside the hit area.
 
-The default interaction settings are:
+The default interaction settings on `ListMode` are:
 
 ```ts
-renderer.config.merge('interaction.line', {
+list.config.merge('interaction.line', {
   enabled: true,
   click: { enabled: true },
   context: { enabled: true },
@@ -173,9 +183,10 @@ Subscribe to events with `event.add(name, listener)` and unsubscribe using the e
 | Source           | Events                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `core.event`     | `play`, `pause`, `seek`, `lyric-update`, `active-lines-update`, `current-lines-update`, `offset-update`, `dispose` |
-| `renderer.event` | `line-click`, `line-context-menu`, `dispose`                                                                       |
+| `renderer.event` | `mode-change`, `dispose`                                                                                           |
+| `list.event`     | `line-click`, `line-context-menu`, `dispose`                                                                       |
 
-Both renderer line events receive `(line, index, event)`:
+Both `ListMode` line events receive `(line, index, event)`:
 
 - **`line`**: The clicked lyric source (including background vocal sources or instrumental lines).
 - **`index`**: The zero-based index of its containing row in `core.currentInfo.lines`.
@@ -184,7 +195,7 @@ Both renderer line events receive `(line, index, event)`:
 To seek the lyric clock when a line is clicked, convert its start timestamp through the core's effective offset:
 
 ```ts
-renderer.event.add('line-click', (line) => {
+list.event.add('line-click', (line) => {
   if (line.time) {
     const targetTime = Math.max(0, core.convertContentTime(line.time.start))
     core.seek(targetTime)
@@ -192,26 +203,29 @@ renderer.event.add('line-click', (line) => {
 })
 ```
 
-Call `event.preventDefault()` inside a `line-context-menu` listener if you render a custom context menu. Core line events expose display matches and original timing matches separately; see the [core event signatures](./src/lyric/player/events.ts) and [renderer event signatures](./src/lyric/renderer/events.ts) for full parameter types.
+Call `event.preventDefault()` inside a `line-context-menu` listener if you render a custom context menu. Core line events expose display matches and original timing matches separately; see the [core event signatures](./src/lyric/player/events.ts), [renderer event signatures](./src/lyric/renderer/events.ts), and [list mode event signatures](./src/lyric/renderer/modes/list/events.ts) for full parameter types.
 
 ### Cleanup
 
-Dispose a single renderer while keeping the core active, or dispose the core to clean up everything:
+Dispose a single renderer while keeping its mode and core reusable, or dispose everything when finished:
 
 ```ts
-// Detach a single renderer instance
+// Detach the viewport and unmount the active mode (keeping `list` reusable)
 renderer.dispose()
 
-// Dispose the core along with all attached renderers, DOM nodes, subscriptions, and styles
+// Permanently release mode resources and listeners
+list.dispose()
+
+// Dispose the core along with all attached renderers
 core.dispose()
 ```
 
 ## Package Entries
 
-| Import                         | Contains                                                 |
-| ------------------------------ | -------------------------------------------------------- |
-| `@gondola-lyrics/player`       | All public player exports                                |
-| `@gondola-lyrics/player/lyric` | Lyric core, merger, DOM renderer, and their public types |
+| Import                         | Contains                                                       |
+| ------------------------------ | -------------------------------------------------------------- |
+| `@gondola-lyrics/player`       | All public player exports (tree-shakeable, side-effect free)   |
+| `@gondola-lyrics/player/lyric` | Lyric core, merger, renderer host, list mode, and public types |
 
 ## Commands
 

@@ -118,7 +118,7 @@ export interface LineInteractionConfig {
 }
 
 /**
- * Renderer-instance interaction settings shared by its display modes.
+ * Interaction settings for line-based display modes.
  */
 export interface RendererInteractionConfig {
   /**

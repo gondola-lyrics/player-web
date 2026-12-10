@@ -4,7 +4,7 @@ import type { ContentChanges, ContentDisplay, LineInteractions } from './content
 
 import { EnrichedLineType } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/css'
+import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/style/css'
 
 import { LineContentElement } from './content'
 import { BackgroundElement } from './background'

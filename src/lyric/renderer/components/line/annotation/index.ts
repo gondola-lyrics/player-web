@@ -4,7 +4,7 @@ import type { AnnotationConfig } from './config'
 import { pickItemByLanguage, pickItemByScheme } from '@gondola-lyrics/model/common'
 import { getEnrichedLineAnnotationRomanText } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName } from '@root/lyric/renderer/css'
+import { buildClassName } from '@root/lyric/renderer/style/css'
 
 interface AnnotationText {
   text: string

@@ -3,12 +3,11 @@ import type { RenderChanges } from './types'
 
 const RENDER_EVENTS = ['play', 'pause', 'active-lines-update', 'current-lines-update'] as const
 
-export class ChangeTracker<Key extends string> {
+export class ChangeTracker {
   private lyricChanged = true
   private sizeChanged = false
   private seeked = false
   private timeChanged = false
-  private configChanges = new Set<Key>()
   private isDisposed = false
 
   constructor(
@@ -57,7 +56,7 @@ export class ChangeTracker<Key extends string> {
    * Records changes in the current batch so measurements taken during a flush can join it.
    * The caller schedules updates separately.
    */
-  mark(changes: Partial<RenderChanges<Key>>) {
+  mark(changes: Partial<RenderChanges>) {
     if (this.isDisposed) {
       return
     }
@@ -66,28 +65,23 @@ export class ChangeTracker<Key extends string> {
     this.sizeChanged ||= changes.size === true
     this.seeked ||= changes.seek === true
     this.timeChanged ||= changes.time === true
-    for (const key of changes.config ?? []) {
-      this.configChanges.add(key)
-    }
   }
 
   /**
    * Returns the current batch and starts a new one for changes that arrive during rendering.
    */
-  take(): RenderChanges<Key> {
-    const changes: RenderChanges<Key> = {
+  take(): RenderChanges {
+    const changes: RenderChanges = {
       lyric: this.lyricChanged,
       size: this.sizeChanged,
       seek: this.seeked,
       time: this.timeChanged,
-      config: this.configChanges,
     }
 
     this.lyricChanged = false
     this.sizeChanged = false
     this.seeked = false
     this.timeChanged = false
-    this.configChanges = new Set()
 
     return changes
   }

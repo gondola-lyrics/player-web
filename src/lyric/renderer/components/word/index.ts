@@ -6,7 +6,7 @@ import type { WordEffects } from './config'
 
 import { EnrichedWordType } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/css'
+import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/style/css'
 
 import { MaskAnimationHost, FloatAnimation, EmphasisAnimation } from './animation'
 

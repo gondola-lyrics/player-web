@@ -1,89 +1,79 @@
 import type { LyricPlayer } from '@root/lyric/player'
 import type { LyricRendererConfig, LyricRendererConfigKeys, LyricRendererConfigManager, LyricRendererConfigRequired } from './config'
-import type { RenderContext } from './context'
 import type { LyricRendererEventMap } from './events'
-import type { RenderMode } from './modes/types'
+import type { RenderHost, RenderMode } from './types'
 
 import { ConfigManager, Event } from '@root/utils'
 
 import { DEFAULT } from './config'
-import { MODE_ATTRIBUTE } from './css'
 import { Container } from './container'
-import { buildContainerStyle } from './container/style'
-import { buildInteractionStyle } from './interaction/style'
-import { createMode } from './modes'
+import { CONTAINER_STYLE, buildContainerStyle } from './container/style'
 import { UpdateScheduler } from './scheduler'
-import { RuntimeStyles, createStyles } from './styles'
+import { adoptStyles } from './style/adopted'
+import { MODE_ATTRIBUTE } from './style/css'
 import { ChangeTracker } from './tracker'
 
 export class LyricRenderer {
   /**
-   * Live settings for the viewport's display mode, content, and layout.
+   * Live viewport settings shared across display modes.
    */
   readonly config: LyricRendererConfigManager
   /**
-   * Source interaction and disposal notifications for this viewport.
+   * Mode transition and disposal notifications for this viewport.
    */
   readonly event = new Event<LyricRendererEventMap>()
 
   private readonly container: Container
-  private readonly containerStyles: RuntimeStyles
-  private readonly interactionStyles: RuntimeStyles
   private readonly scheduler: UpdateScheduler
-  private readonly tracker: ChangeTracker<LyricRendererConfigKeys>
-  private readonly context: RenderContext
-  private mode: RenderMode
+  private readonly tracker: ChangeTracker
+  private readonly host: RenderHost
+  private mode: RenderMode | null = null
   private isDisposed = false
+  private framePending = false
   private cancelTimeUpdate?: () => void
   private releaseStyles?: () => void
 
   constructor(
     private readonly player: LyricPlayer,
+    mode: RenderMode | null = null,
     config?: LyricRendererConfig,
   ) {
     this.config = new ConfigManager<LyricRendererConfigRequired, LyricRendererConfig>(DEFAULT, config)
     this.scheduler = new UpdateScheduler(this.flush)
     this.container = new Container(this.requestLayout)
-    this.containerStyles = new RuntimeStyles(this.container.element)
-    this.interactionStyles = new RuntimeStyles(this.container.element)
     this.updateContainer()
-    this.updateInteraction()
 
     const container = this.container
-    this.context = {
+    this.host = {
       get document() {
         return container.element.ownerDocument
       },
       player,
-      config: this.config,
-      container: this.container,
+      element: container.element,
       requestUpdate: this.request,
-      onLineClick: (line, index, event) => {
-        const { enabled, click } = this.config.current.interaction.line
-        if (!this.isDisposed && enabled && click.enabled) {
-          this.event.emit('line-click', line, index, event)
-        }
-      },
-      onLineContextMenu: (line, index, event) => {
-        const { enabled, context } = this.config.current.interaction.line
-        if (!this.isDisposed && enabled && context.enabled) {
-          this.event.emit('line-context-menu', line, index, event)
-        }
+      requestFrame: this.requestFrame,
+      updateVariables: (variables) => {
+        return this.isDisposed ? new Set() : container.updateModeStyle(variables)
       },
     }
-
-    this.mode = this.startMode()
 
     this.tracker = new ChangeTracker(player, this.request, () => {
       this.dispose()
     })
     this.config.event.add('update', this.handleConfigUpdate)
 
-    this.flush()
+    if (mode) {
+      try {
+        this.attachMode(mode)
+      } catch (error) {
+        this.dispose()
+        throw error
+      }
+    }
   }
 
   private request = () => {
-    if (!this.isDisposed) {
+    if (!this.isDisposed && this.mode) {
       this.scheduler.request()
     }
   }
@@ -93,40 +83,32 @@ export class LyricRenderer {
     this.request()
   }
 
-  private updateContainer() {
-    this.containerStyles.update(buildContainerStyle(this.config.current.container))
+  private clearTimeUpdate() {
+    this.cancelTimeUpdate?.()
+    this.cancelTimeUpdate = undefined
+    this.framePending = false
   }
 
-  private updateInteraction() {
-    const { interaction } = this.config.current
-    const element = this.container.element
-    const selectable = interaction.line.enabled && interaction.line.selection.enabled
-    if (!selectable && element.hasAttribute('line-selectable')) {
-      this.clearSelection()
-    }
-
-    this.interactionStyles.update(buildInteractionStyle(interaction))
-    element.toggleAttribute('line-interactive', interaction.line.enabled)
-    element.toggleAttribute('line-interaction-background', interaction.line.background.enabled)
-    element.toggleAttribute('line-selectable', selectable)
-  }
-
-  private clearSelection() {
-    const element = this.container.element
-    const selection = element.ownerDocument.getSelection()
-    if (!selection || selection.isCollapsed) {
+  private requestFrame = () => {
+    if (this.isDisposed || !this.mode || this.framePending) {
       return
     }
 
-    for (let index = 0; index < selection.rangeCount; index++) {
-      const range = selection.getRangeAt(index)
-      if (!element.contains(range.startContainer) || !element.contains(range.endContainer)) {
-        return
-      }
+    const view = this.host.document.defaultView
+    if (!view) {
+      return
     }
 
-    // Hidden ranges still suppress line clicks after user-select changes to none.
-    selection.removeAllRanges()
+    this.clearTimeUpdate()
+    this.framePending = true
+    const frame = view.requestAnimationFrame(this.updateTime)
+    this.cancelTimeUpdate = () => {
+      view.cancelAnimationFrame(frame)
+    }
+  }
+
+  private updateContainer() {
+    this.container.updateContainerStyle(buildContainerStyle(this.config.current.container))
   }
 
   private handleConfigUpdate = (keys: Set<LyricRendererConfigKeys>) => {
@@ -135,64 +117,65 @@ export class LyricRenderer {
       return
     }
 
-    if (keys.has('container') || keys.has('interaction')) {
-      if (keys.has('container')) {
-        this.updateContainer()
-      }
-      if (keys.has('interaction')) {
-        this.updateInteraction()
-      }
-      keys = new Set(
-        [...keys].filter((key) => {
-          return key !== 'container' && !key.startsWith('container.') && key !== 'interaction' && !key.startsWith('interaction.')
-        }),
-      )
-      if (keys.size === 0) {
-        return
-      }
+    if (keys.has('container')) {
+      this.updateContainer()
     }
-
-    if (keys.has('mode')) {
-      // Construct first so a failed switch keeps the current mode mounted.
-      const next = this.startMode()
-      this.mode.dispose()
-      this.mode = next
-      this.tracker.mark({ lyric: true })
-    }
-
-    this.tracker.mark({ config: keys })
-    this.request()
   }
 
-  private startMode(): RenderMode {
-    const { mode } = this.config.current
-    const instance = createMode(mode, this.context)
-    this.container.element.setAttribute(MODE_ATTRIBUTE, mode)
-    return instance
+  private syncStyles() {
+    // Acquire first to preserve stylesheet order when refreshing within the same root.
+    const release = adoptStyles(this.element, [CONTAINER_STYLE, this.mode?.queryStyles?.()])
+    this.releaseStyles?.()
+    this.releaseStyles = release
+  }
+
+  private attachMode(mode: RenderMode) {
+    mode.mount(this.host)
+    this.mode = mode
+    this.container.element.setAttribute(MODE_ATTRIBUTE, mode.id)
+    this.syncStyles()
+    this.tracker.mark({ lyric: true, size: true })
+    this.flush()
   }
 
   private flush = () => {
+    if (this.isDisposed || !this.mode) {
+      return
+    }
+
     this.mode.update(this.tracker.take())
     this.updateTime()
   }
 
   private updateTime = () => {
-    const lyricTime = this.player.currentTime + this.player.currentOffset
-    const next = this.mode.updateTime(lyricTime)
-    this.cancelTimeUpdate?.()
-    this.cancelTimeUpdate = undefined
+    this.clearTimeUpdate()
+    const mode = this.mode
+    if (this.isDisposed || !mode) {
+      return
+    }
 
-    const view = this.context.document.defaultView
-    const delay = this.player.currentPlaying ? next - lyricTime : Infinity
-    if (this.isDisposed || !view || !Number.isFinite(delay)) {
+    const view = this.host.document.defaultView
+    const lyricTime = this.player.currentTime + this.player.currentOffset
+    const now = view?.performance.now() ?? performance.now()
+    const result = mode.updateTime(lyricTime, now)
+    if (this.isDisposed || !view || this.mode !== mode) {
+      return
+    }
+
+    const nextLyricTime = typeof result === 'number' ? result : result.nextLyricTime
+    const animating = typeof result === 'number' ? false : result.animating === true
+    if (animating) {
+      this.requestFrame()
+      return
+    }
+
+    const delay = this.player.currentPlaying ? nextLyricTime - lyricTime : Infinity
+    if (!Number.isFinite(delay)) {
       return
     }
 
     if (delay <= 0) {
-      const frame = view.requestAnimationFrame(this.updateTime)
-      this.cancelTimeUpdate = () => {
-        view.cancelAnimationFrame(frame)
-      }
+      this.requestFrame()
     } else {
       const timer = view.setTimeout(this.updateTime, Math.min(Math.ceil(delay), 2 ** 31 - 1))
       this.cancelTimeUpdate = () => {
@@ -210,6 +193,58 @@ export class LyricRenderer {
   }
 
   /**
+   * Currently mounted display mode, or `null` when the viewport is empty.
+   */
+  get currentMode(): RenderMode | null {
+    return this.mode
+  }
+
+  /**
+   * Replaces or clears the active display mode without disposing externally owned mode instances.
+   */
+  setMode(next: RenderMode | null) {
+    if (this.isDisposed || next === this.mode) {
+      return
+    }
+
+    const previous = this.mode
+    this.clearTimeUpdate()
+
+    if (previous) {
+      previous.unmount()
+      this.container.clearModeStyle()
+      this.container.element.removeAttribute(MODE_ATTRIBUTE)
+      this.mode = null
+    }
+
+    if (!next) {
+      this.syncStyles()
+      this.event.emit('mode-change', null, previous)
+      return
+    }
+
+    try {
+      this.attachMode(next)
+    } catch (error) {
+      this.container.clearModeStyle()
+      this.container.element.removeAttribute(MODE_ATTRIBUTE)
+      this.mode = null
+      if (previous) {
+        try {
+          this.attachMode(previous)
+        } catch {
+          this.syncStyles()
+        }
+      } else {
+        this.syncStyles()
+      }
+      throw error
+    }
+
+    this.event.emit('mode-change', next, previous)
+  }
+
+  /**
    * Binds styles to the current root and schedules a layout measurement even if the viewport size is unchanged.
    */
   refresh() {
@@ -217,16 +252,14 @@ export class LyricRenderer {
       return
     }
 
-    // Acquire first to preserve stylesheet order when refreshing within the same root.
-    const release = createStyles(this.element)
-    this.releaseStyles?.()
-    this.releaseStyles = release
+    this.syncStyles()
+    this.mode?.refresh?.()
     this.requestLayout()
   }
 
   /**
-   * Releases the viewport, mode, and player subscriptions.
-   * Player disposal also triggers this cleanup, which emits `dispose` once.
+   * Unmounts the current mode and releases the viewport and player subscriptions.
+   * Externally created modes remain reusable until disposed by their owner.
    */
   dispose() {
     if (this.isDisposed) {
@@ -237,12 +270,13 @@ export class LyricRenderer {
     this.tracker.dispose()
     this.config.event.remove('update', this.handleConfigUpdate)
     this.scheduler.dispose()
-    this.cancelTimeUpdate?.()
-    this.cancelTimeUpdate = undefined
+    this.clearTimeUpdate()
 
-    this.mode.dispose()
-    this.containerStyles.dispose()
-    this.interactionStyles.dispose()
+    if (this.mode) {
+      this.mode.unmount()
+      this.mode = null
+    }
+
     this.container.dispose()
     this.releaseStyles?.()
     this.releaseStyles = undefined

@@ -1,7 +1,7 @@
 import type { LineElement } from '@root/lyric/renderer/components/line'
 import type { ListModeConfigRequired } from './config'
 
-import { buildLineVariableKey } from '@root/lyric/renderer/css'
+import { buildLineVariableKey } from '@root/lyric/renderer/style/css'
 
 import { DEFAULT } from './config'
 

@@ -1,4 +1,4 @@
-@use '@root/lyric/renderer/css.scss' as *;
+@use '@root/lyric/renderer/style/css.scss' as *;
 
 .#{build-class-name('container')} {
   position: relative;

@@ -1,1 +1,1 @@
-export * from './lyric'
+export * from '@root/lyric'

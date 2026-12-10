@@ -1,11 +1,22 @@
 import type { ContentStyle } from '@root/lyric/renderer/components/line/config'
-import type { LyricRendererConfigManager } from '@root/lyric/renderer/config'
 import type { NestedKeys } from '@root/utils'
+import type { ListModeConfigManager } from './config'
 
 import { DEFAULT } from '@root/lyric/renderer/components/line/config'
-import { buildLineVariableKey } from '@root/lyric/renderer/css'
+import { INTERACTION_STYLE, buildInteractionStyle } from '@root/lyric/renderer/components/line/interaction/style'
+import { LINE_STYLES } from '@root/lyric/renderer/components/line/style'
+import { buildLineVariableKey } from '@root/lyric/renderer/style/css'
 
 import { DEFAULT as LIST_DEFAULT } from './config'
+
+import listStyle from './style.scss?inline'
+
+/**
+ * Returns static CSS modules for the shared line components, interaction states, and list layout.
+ */
+export const getListStyles = (): readonly string[] => {
+  return [...LINE_STYLES, INTERACTION_STYLE, listStyle]
+}
 
 const FONT_SIZE = buildLineVariableKey('line-normal-base-font-size')
 const FONT_FAMILY = buildLineVariableKey('line-normal-base-font-family')
@@ -32,21 +43,24 @@ export const LAYOUT_STYLE_KEYS = [
   FONT_FAMILY,
   FONT_WEIGHT,
   DUET_INSET,
-  ...(['roman', 'translate'] as const).flatMap((kind) => {
-    return ['size', 'family', 'weight'].map((field) => buildLineVariableKey(`line-normal-annotation-${kind}-font-${field}`))
-  }),
+  buildLineVariableKey('line-normal-annotation-roman-font-size'),
+  buildLineVariableKey('line-normal-annotation-roman-font-family'),
+  buildLineVariableKey('line-normal-annotation-roman-font-weight'),
+  buildLineVariableKey('line-normal-annotation-translate-font-size'),
+  buildLineVariableKey('line-normal-annotation-translate-font-family'),
+  buildLineVariableKey('line-normal-annotation-translate-font-weight'),
 ] as const
 
 /**
- * Builds row CSS variables, resolving omitted list settings against the shared content style.
+ * Builds row, annotation, duet, and interaction CSS variables for the list mode.
  */
-export const buildListStyle = (config: LyricRendererConfigManager): Record<string, string> => {
-  const size = config.resolve('modes.list.content.style.font.size', 'common.content.style.font.size')
-  const family = config.resolve('modes.list.content.style.font.family', 'common.content.style.font.family')
-  const weight = config.resolve('modes.list.content.style.font.weight', 'common.content.style.font.weight')
+export const buildListStyle = (config: ListModeConfigManager): Record<string, string> => {
+  const { content, interaction, layout } = config.current
+  const { size, family, weight } = content.style.font
   const fontSize = Number.isFinite(size) && size > 0 ? size : DEFAULT.style.font.size
-  const inset = config.current.modes.list.layout.duet.inset
+  const inset = layout.duet.inset
   const variables: Record<string, string> = {
+    ...buildInteractionStyle(interaction),
     [FONT_SIZE]: `${fontSize}px`,
     [FONT_FAMILY]: family || 'inherit',
     [FONT_WEIGHT]: String(Number.isFinite(weight) ? weight : DEFAULT.style.font.weight),
@@ -54,30 +68,25 @@ export const buildListStyle = (config: LyricRendererConfigManager): Record<strin
   }
 
   for (const state of STYLE_STATES) {
-    const color = config.resolve(`modes.list.content.style.states.${state}.color`, `common.content.style.states.${state}.color`)
-    const opacity = config.resolve(`modes.list.content.style.states.${state}.opacity`, `common.content.style.states.${state}.opacity`)
+    const { color, opacity } = content.style.states[state]
     variables[STYLE_VARIABLES[state].color] = color
     variables[STYLE_VARIABLES[state].opacity] = String(opacity)
   }
 
   for (const kind of ['roman', 'translate'] as const) {
     const resolve = <Key extends NestedKeys<ContentStyle>>(key: Key) => {
-      return config.resolve(
-        `modes.list.content.annotation.${kind}.style.${key}`,
-        `common.content.annotation.${kind}.style.${key}`,
-        `modes.list.content.annotation.style.${key}`,
-        `common.content.annotation.style.${key}`,
-      )
+      return config.resolve(`content.annotation.${kind}.style.${key}`, `content.annotation.style.${key}`)
     }
     const prefix = `line-normal-annotation-${kind}`
-    const size = resolve('font.size')
-    const family = resolve('font.family')
-    const weight = resolve('font.weight')
+    const annotationSize = resolve('font.size')
+    const annotationFamily = resolve('font.family')
+    const annotationWeight = resolve('font.weight')
     // Relative sizes preserve the background vocal's scale even for explicit pixel settings.
     variables[buildLineVariableKey(`${prefix}-font-size`)] =
-      typeof size === 'number' && Number.isFinite(size) && size > 0 ? `${size / fontSize}em` : '0.65em'
-    variables[buildLineVariableKey(`${prefix}-font-family`)] = family || 'inherit'
-    variables[buildLineVariableKey(`${prefix}-font-weight`)] = typeof weight === 'number' && Number.isFinite(weight) ? String(weight) : 'inherit'
+      typeof annotationSize === 'number' && Number.isFinite(annotationSize) && annotationSize > 0 ? `${annotationSize / fontSize}em` : '0.65em'
+    variables[buildLineVariableKey(`${prefix}-font-family`)] = annotationFamily || 'inherit'
+    variables[buildLineVariableKey(`${prefix}-font-weight`)] =
+      typeof annotationWeight === 'number' && Number.isFinite(annotationWeight) ? String(annotationWeight) : 'inherit'
 
     for (const state of STYLE_STATES) {
       const suffix = state === 'normal' ? '' : `-${state}`
