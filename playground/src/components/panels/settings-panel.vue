@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentSlot, ListScrollScheduleMode } from '@gondola-lyrics/player/lyric'
+import type { ListMode } from '@gondola-lyrics/player/lyric'
 import type { useI18n } from '../../composables/useI18n'
 import type { usePlayer } from '../../composables/usePlayer'
 import type { useSettings } from '../../composables/useSettings'
@@ -8,6 +8,9 @@ import { NButton, NCollapse, NCollapseItem, NDivider, NForm, NFormItem, NInput, 
 import { computed } from 'vue'
 
 import ContentOrder from '../content-order.vue'
+
+type ContentSlot = ListMode['config']['current']['content']['sort'][number]
+type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
 
 const props = defineProps<{
   player: ReturnType<typeof usePlayer>
@@ -22,8 +25,9 @@ const fadeEdges = [
   ['top', 'bottom'],
   ['left', 'right'],
 ] as const
+const list = computed(() => props.settings.listConfig.value)
 const lineInteraction = computed(() => {
-  return props.settings.rendererConfig.value.interaction.line
+  return list.value.interaction.line
 })
 const interactionBackground = computed(() => {
   return lineInteraction.value.background
@@ -36,66 +40,28 @@ const interactionTransitionEnabled = computed(() => {
 })
 const lineEvents = ['click', 'context'] as const
 const backgroundOpacities = ['hoverOpacity', 'pressedOpacity'] as const
-const list = computed(() => props.settings.rendererConfig.value.modes.list)
-const commonContent = computed(() => props.settings.rendererConfig.value.common.content)
-const unit = computed(() => list.value.content.unit ?? commonContent.value.unit)
-const sort = computed(() => list.value.content.sort ?? commonContent.value.sort)
-const annotationsEnabled = computed(() => list.value.content.annotation?.enabled ?? commonContent.value.annotation.enabled)
+const unit = computed(() => list.value.content.unit)
+const sort = computed(() => list.value.content.sort)
+const annotationsEnabled = computed(() => list.value.content.annotation.enabled)
 const annotations = computed(() => {
   return (['roman', 'translate'] as const).map((kind) => {
-    const overrides = list.value.content.annotation?.[kind]
-    const common = commonContent.value.annotation[kind]
-    return { kind, enabled: overrides?.enabled ?? common.enabled, language: overrides?.language ?? common.language }
+    const config = list.value.content.annotation[kind]
+    return { kind, enabled: config.enabled, language: config.language }
   })
 })
-const background = computed(() => {
-  const overrides = list.value.content.background
-  const common = commonContent.value.background
-  return {
-    collapse: {
-      enabled: overrides?.collapse?.enabled ?? common.collapse.enabled,
-      transition: {
-        enabled: overrides?.collapse?.transition?.enabled ?? common.collapse.transition.enabled,
-        enter: {
-          duration: overrides?.collapse?.transition?.enter?.duration ?? common.collapse.transition.enter.duration,
-          easing: overrides?.collapse?.transition?.enter?.easing ?? common.collapse.transition.enter.easing,
-        },
-        exit: {
-          duration: overrides?.collapse?.transition?.exit?.duration ?? common.collapse.transition.exit.duration,
-          easing: overrides?.collapse?.transition?.exit?.easing ?? common.collapse.transition.exit.easing,
-        },
-      },
-    },
-  }
-})
+const background = computed(() => list.value.content.background)
 const backgroundPhases = ['enter', 'exit'] as const
-const font = computed(() => {
-  const overrides = list.value.content.style?.font
-  const common = commonContent.value.style.font
-  return {
-    size: overrides?.size ?? common.size,
-    family: overrides?.family ?? common.family,
-    weight: overrides?.weight ?? common.weight,
-  }
-})
+const font = computed(() => list.value.content.style.font)
 const wordEffects = ['mask', 'float', 'emphasis'] as const
-const float = computed(() => {
-  const overrides = list.value.content.word?.float
-  const common = commonContent.value.word.float
-  return {
-    enabled: overrides?.enabled ?? common.enabled,
-    from: overrides?.from ?? common.from,
-    to: overrides?.to ?? common.to,
-  }
-})
-const listConfig = computed(() => props.player.renderer.config.scope('modes.list'))
+const float = computed(() => list.value.content.word.float)
+const listConfig = computed(() => props.player.list.config)
 const contentConfig = computed(() => listConfig.value.scope('content'))
 const scrollConfig = computed(() => listConfig.value.scope('scroll'))
 const fadeConfig = computed(() => {
   return props.player.renderer.config.scope('container.fade')
 })
 const lineInteractionConfig = computed(() => {
-  return props.player.renderer.config.scope('interaction.line')
+  return listConfig.value.scope('interaction.line')
 })
 const interactionBackgroundConfig = computed(() => {
   return lineInteractionConfig.value.scope('background')
@@ -616,7 +582,7 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
         <template v-if="unit === 'word'">
           <NFormItem v-for="effect in wordEffects" :key="effect" :label="i18n.t(`settings.word.${effect}`)">
             <NSwitch
-              :value="list.content.word?.[effect]?.enabled ?? commonContent.word[effect].enabled"
+              :value="list.content.word[effect].enabled"
               :aria-label="i18n.t(`settings.word.${effect}`)"
               @update:value="updateWordEffect(effect, $event)"
             />

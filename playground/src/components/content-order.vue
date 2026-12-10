@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import type { ContentSlot } from '@gondola-lyrics/player/lyric'
+import type { ListMode } from '@gondola-lyrics/player/lyric'
 import type { useI18n } from '../composables/useI18n'
 
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, useId } from 'vue'
+
+type ContentSlot = ListMode['config']['current']['content']['sort'][number]
 
 const props = defineProps<{
   value: readonly ContentSlot[]

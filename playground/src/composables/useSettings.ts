@@ -1,12 +1,12 @@
-import type { LyricPlayerConfig, LyricRenderer, LyricRendererConfig } from '@gondola-lyrics/player/lyric'
+import type { ListMode, ListModeConfig, LyricPlayerConfig, LyricRenderer, LyricRendererConfig } from '@gondola-lyrics/player/lyric'
 import type { usePlayer } from './usePlayer'
 
 import { onScopeDispose, ref, shallowRef } from 'vue'
 
 import { readRecord, readStorage, writeStorage } from '../lib/storage'
 
-export const RENDERER_PRESET: LyricRendererConfig = {
-  common: { content: { style: { font: { size: 38, weight: 500 } } } },
+export const LIST_PRESET: ListModeConfig = {
+  content: { style: { font: { size: 38, weight: 500 } } },
 }
 
 const SETTINGS_KEY = 'gondola-player-settings-v1'
@@ -21,33 +21,36 @@ const readLegacyContent = (line: unknown, word?: unknown) => {
   } as const
 }
 
-const restoreRendererConfig = (config: LyricRenderer['config'], saved: Record<string, unknown>) => {
+const restoreDisplayConfig = (rendererConfig: LyricRenderer['config'], listConfig: ListMode['config'], saved: Record<string, unknown>) => {
   const renderer = readRecord(saved.renderer)
   const common = readRecord(renderer.common)
-  const list = readRecord(readRecord(renderer.modes).list)
-  const { resumeDelay } = readRecord(list.scroll)
-  const { gap } = list
+  const legacyList = readRecord(readRecord(renderer.modes).list)
+  const { resumeDelay } = readRecord(legacyList.scroll)
+  const { gap } = legacyList
 
-  // Apply legacy list preferences first so current settings can override them.
-  config.merge('modes.list.content', readLegacyContent(renderer.line))
-  config.merge({
-    common: { content: readLegacyContent(common.line, common.word) },
-    modes: {
-      list: {
-        content: readLegacyContent(list.line, list.word),
-        layout: {
-          gap: typeof gap === 'number' ? gap : undefined,
-        },
-        scroll: {
-          resume: {
-            enabled: saved.autoResume === false || resumeDelay === Infinity ? false : undefined,
-            delay: typeof resumeDelay === 'number' && Number.isFinite(resumeDelay) ? resumeDelay : undefined,
-          },
-        },
+  rendererConfig.merge({
+    container: readRecord(renderer.container),
+  } as LyricRendererConfig)
+
+  // Apply legacy nested renderer preferences first so current flat list settings override them.
+  listConfig.merge('content', readLegacyContent(renderer.line))
+  listConfig.merge('content', readLegacyContent(common.line, common.word))
+  listConfig.merge('content', readRecord(common.content))
+  listConfig.merge({
+    content: readLegacyContent(legacyList.line, legacyList.word),
+    interaction: readRecord(renderer.interaction),
+    layout: {
+      gap: typeof gap === 'number' ? gap : undefined,
+    },
+    scroll: {
+      resume: {
+        enabled: saved.autoResume === false || resumeDelay === Infinity ? false : undefined,
+        delay: typeof resumeDelay === 'number' && Number.isFinite(resumeDelay) ? resumeDelay : undefined,
       },
     },
-  })
-  config.merge(renderer as LyricRendererConfig)
+  } as ListModeConfig)
+  listConfig.merge(legacyList as ListModeConfig)
+  listConfig.merge(readRecord(saved.list) as ListModeConfig)
 }
 
 const pickOverrides = (current: object, defaults: object): Record<string, unknown> => {
@@ -86,14 +89,15 @@ const pickOverrides = (current: object, defaults: object): Record<string, unknow
 }
 
 /**
- * Persists configuration overrides so inherited renderer styles can follow new defaults.
+ * Persists configuration overrides so inherited styles can follow updated presets.
  */
 export const useSettings = (player: ReturnType<typeof usePlayer>) => {
-  const { core, renderer } = player
+  const { core, list, renderer } = player
 
-  renderer.config.merge(RENDERER_PRESET)
+  list.config.merge(LIST_PRESET)
   const coreDefaults = core.config.current
   const rendererDefaults = renderer.config.current
+  const listDefaults = list.config.current
 
   const saved = readRecord(readStorage(SETTINGS_KEY))
   const savedCore = readRecord(saved.core)
@@ -102,10 +106,11 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
     ...savedCore,
     driver: savedCore.driver === 'animation' || savedCore.driver === 'timer' ? savedCore.driver : undefined,
   } as LyricPlayerConfig)
-  restoreRendererConfig(renderer.config, saved)
+  restoreDisplayConfig(renderer.config, list.config, saved)
 
   const coreConfig = shallowRef(core.config.current)
   const rendererConfig = shallowRef(renderer.config.current)
+  const listConfig = shallowRef(list.config.current)
   const storageAvailable = ref(true)
   const temporaryOffset = ref(0)
 
@@ -113,6 +118,7 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
     const settings = {
       core: pickOverrides(core.config.current, coreDefaults),
       renderer: pickOverrides(renderer.config.current, rendererDefaults),
+      list: pickOverrides(list.config.current, listDefaults),
     }
     const stored = writeStorage(SETTINGS_KEY, settings)
 
@@ -129,6 +135,11 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
     persist()
   }
 
+  const handleList: Parameters<typeof list.config.event.add<'update'>>[1] = () => {
+    listConfig.value = list.config.current
+    persist()
+  }
+
   const handleLyric = () => {
     if (core.config.current.offset.resetTempOnLyricChange) {
       temporaryOffset.value = 0
@@ -142,7 +153,8 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
       temporaryOffset.value = 0
     } else {
       renderer.config.reset()
-      renderer.config.merge(RENDERER_PRESET)
+      list.config.reset()
+      list.config.merge(LIST_PRESET)
     }
 
     persist()
@@ -155,17 +167,20 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
 
   core.config.event.add('update', handleCore)
   renderer.config.event.add('update', handleRenderer)
+  list.config.event.add('update', handleList)
   core.event.add('lyric-update', handleLyric)
 
   onScopeDispose(() => {
     core.config.event.remove('update', handleCore)
     renderer.config.event.remove('update', handleRenderer)
+    list.config.event.remove('update', handleList)
     core.event.remove('lyric-update', handleLyric)
   })
 
   return {
     coreConfig,
     rendererConfig,
+    listConfig,
     /**
      * Becomes false after a settings write fails.
      */
@@ -175,7 +190,7 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
      */
     temporaryOffset,
     /**
-     * Restores defaults and clears the core's temporary offset or reapplies the renderer preset.
+     * Restores defaults and clears the core's temporary offset or reapplies the list preset.
      */
     reset,
     setTemporaryOffset,
