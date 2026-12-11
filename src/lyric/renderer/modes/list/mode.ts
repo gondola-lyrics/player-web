@@ -1,5 +1,5 @@
 import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model/enriched'
-import type { RenderChanges, RenderHost, RenderMode } from '@root/lyric/renderer/types'
+import type { RenderChanges, RenderFrameResult, RenderHost, RenderMode } from '@root/lyric/renderer/types'
 import type { ListModeConfig, ListModeConfigKeys, ListModeConfigManager, ListModeConfigRequired } from './config'
 import type { ListModeEventMap } from './events'
 import type { ListLayoutReason } from './schedule'
@@ -390,7 +390,7 @@ export class ListMode implements RenderMode {
     this.host = host
     this.element = element
     this.content = content
-    this.layout = new ListLayout(content)
+    this.layout = new ListLayout(content, host.requestFrame)
     this.scroll = new ListScroll(element, host.requestUpdate)
     this.blur = new ListBlur(content)
     this.observer = new ResizeObserver(this.handleSizeChange)
@@ -488,11 +488,11 @@ export class ListMode implements RenderMode {
   }
 
   /**
-   * Advances source highlights without applying follow delays to background-only layout changes.
+   * Advances source highlights and time-driven scroll motion without applying follow delays to background-only layout changes.
    */
-  updateTime(lyricTime: number, _now: number): number {
+  updateTime(lyricTime: number, now: number): RenderFrameResult {
     if (!this.host || this.isDisposed) {
-      return Infinity
+      return { nextLyricTime: Infinity, animating: false }
     }
 
     const next = this.timeline.updateTime(lyricTime, this.host.player.currentPlaying)
@@ -507,7 +507,8 @@ export class ListMode implements RenderMode {
       this.updateBlur()
     }
 
-    return next
+    const animating = this.layout?.step(now) ?? false
+    return { nextLyricTime: next, animating }
   }
 
   /**

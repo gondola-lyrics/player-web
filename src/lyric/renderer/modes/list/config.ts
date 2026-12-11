@@ -83,7 +83,7 @@ export interface ListBlurConfig {
   }
 }
 
-export type ListScrollDriverMode = 'transition'
+export type ListScrollDriverMode = 'transition' | 'spring'
 export type ListScrollScheduleMode = 'uniform' | 'ripple' | 'cascade'
 
 /**
@@ -107,6 +107,27 @@ export interface ListScrollTransitionConfig {
 }
 
 /**
+ * Analytic spring motion shared by all rows, independently of their start times.
+ */
+export interface ListScrollSpringConfig {
+  /**
+   * Natural response period in milliseconds; non-finite values use the default and values clamp to at least 10 ms.
+   * Manual browsing uses a tighter response while spring motion is enabled.
+   *
+   * @default 550
+   */
+  response?: number
+
+  /**
+   * Damping ratio controlling overshoot: below 1 overshoots, 1 is critically damped, and above 1 is overdamped.
+   * Non-finite values use the default and values clamp to at least 0.1 so motion always converges.
+   *
+   * @default 0.85
+   */
+  dampingRatio?: number
+}
+
+/**
  * Controls how each row moves toward its target position.
  */
 export interface ListScrollDriverConfig {
@@ -121,6 +142,11 @@ export interface ListScrollDriverConfig {
    * Used when `mode` is `'transition'`; omitted fields use their defaults.
    */
   transition?: ListScrollTransitionConfig
+
+  /**
+   * Used when `mode` is `'spring'`; omitted fields use their defaults.
+   */
+  spring?: ListScrollSpringConfig
 }
 
 /**
@@ -314,6 +340,7 @@ export const DEFAULT: ListModeConfigRequired = Object.freeze({
       driver: Object.freeze({
         mode: 'transition',
         transition: Object.freeze({ duration: 500, easing: 'ease' }),
+        spring: Object.freeze({ response: 550, dampingRatio: 0.85 }),
       }),
       schedule: Object.freeze({
         mode: 'uniform',

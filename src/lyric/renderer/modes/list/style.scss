@@ -43,6 +43,10 @@
     }
 
     &[blur-immediate] > .#{build-class-name('wrapper')} {
+      transition: none;
+    }
+
+    &[animatable][blur-immediate] > .#{build-class-name('wrapper')} {
       transition-property: transform;
     }
   }

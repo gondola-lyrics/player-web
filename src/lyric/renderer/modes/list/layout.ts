@@ -1,53 +1,42 @@
 import type { LineElement } from '@root/lyric/renderer/components/line'
-import type { ListModeConfigRequired } from './config'
-import type { ListLayoutReason, RowTimingPlan } from './schedule'
-
-import { buildLineVariableKey, buildRootVariableKey } from '@root/lyric/renderer/style/css'
+import type { ListModeConfigRequired, ListScrollDriverMode } from './config'
+import type { LayoutRow, ListMotionDriver } from './driver'
+import type { ListLayoutReason } from './schedule'
 
 import { DEFAULT } from './config'
-import { createRowTimingPlan, resolveScrollAnimation } from './schedule'
+import { createListMotionDriver } from './driver'
+import { createRowTimingPlan, isScrollMotionEnabled, resolveScrollAnimation } from './schedule'
 
-const SCROLL_EASING = buildRootVariableKey('scroll-easing')
-const LINE_ANIMATION_DURATION = buildLineVariableKey('line-animation-duration')
-const LINE_ANIMATION_DELAY = buildLineVariableKey('line-animation-delay')
-
-interface RowPosition {
+interface RowPosition extends LayoutRow {
   /**
    * Supplies the background expansion state used to reserve the row's logical height.
    */
   line: LineElement
-  /**
-   * Wrapper moved as a unit with its background vocals and annotations.
-   */
-  element: HTMLElement
+
   /**
    * Natural height in CSS pixels with all background space included.
    */
   height: number
+
   /**
    * CSS pixels removed from the row's footprint while its background is collapsed.
    */
   backgroundHeight: number
+
   /**
    * Main text or interlude center in CSS pixels relative to the row's top.
    */
   anchorY: number
+
   /**
    * Row start in CSS pixels within the arranged list, before the viewport offset.
    */
   top: number
+
   /**
    * Main text or interlude center in CSS pixels within the arranged list.
    */
   anchor: number
-  /**
-   * Last transform target in CSS pixels, cached to avoid redundant writes.
-   */
-  renderedY?: number
-  /**
-   * Last inline delay in milliseconds; undefined means the row inherits the container delay.
-   */
-  appliedDelay?: number
 }
 
 interface PositionOptions {
@@ -55,10 +44,12 @@ interface PositionOptions {
    * Lets the playback anchor position the list beyond its edges.
    */
   follow: boolean
+
   /**
    * Determines whether to stagger, use browsing duration, or cancel pending motion.
    */
   reason: ListLayoutReason
+
   /**
    * New background fade wait in milliseconds; extends the pending deadline without shortening it.
    */
@@ -74,11 +65,21 @@ export class ListLayout {
   private delayUntil = 0
   private animationConfig?: ListModeConfigRequired['scroll']['animation']
   private animation = DEFAULT.scroll.animation
+  private driver: ListMotionDriver
 
-  constructor(private readonly content: HTMLElement) {}
+  constructor(
+    private readonly content: HTMLElement,
+    private readonly requestFrame: () => void,
+  ) {
+    this.driver = createListMotionDriver(DEFAULT.scroll.animation.driver.mode, content, requestFrame)
+  }
+
+  private now(): number {
+    return this.content.ownerDocument.defaultView?.performance.now() ?? performance.now()
+  }
 
   private updateBackgroundDelay(reason: ListLayoutReason, delay: number): number {
-    const now = performance.now()
+    const now = this.now()
 
     if (reason === 'immediate') {
       this.delayUntil = 0
@@ -89,80 +90,26 @@ export class ListLayout {
     return Math.max(0, this.delayUntil - now)
   }
 
-  private updateAnimation(plan: RowTimingPlan) {
-    this.content.toggleAttribute('animatable', plan.animate)
-    if (!plan.animate) {
+  private switchDriver(mode: ListScrollDriverMode, preservePositions: boolean) {
+    if (preservePositions && this.rows.length > 0) {
+      const positions = this.driver.readPositions(this.rows)
+      this.driver.clear(this.rows)
+      this.driver = createListMotionDriver(mode, this.content, this.requestFrame)
+      this.driver.seedPositions(this.rows, positions)
       return
     }
 
-    this.content.style.setProperty(SCROLL_EASING, plan.easing)
-    this.content.style.setProperty(LINE_ANIMATION_DURATION, `${plan.duration}ms`)
-    this.content.style.setProperty(LINE_ANIMATION_DELAY, `${plan.delay}ms`)
-  }
-
-  private updateRowDelay(row: RowPosition, delay?: number) {
-    if (row.appliedDelay === delay) {
-      return
-    }
-
-    if (delay === undefined) {
-      row.element.style.removeProperty(LINE_ANIMATION_DELAY)
-    } else {
-      row.element.style.setProperty(LINE_ANIMATION_DELAY, `${delay}ms`)
-    }
-
-    row.appliedDelay = delay
-  }
-
-  private clearRowDelays() {
-    for (const row of this.rows) {
-      this.updateRowDelay(row)
-    }
-  }
-
-  private freezePositions() {
-    const view = this.content.ownerDocument.defaultView
-    if (!view) {
-      return
-    }
-
-    const transforms = this.rows.map((row) => view.getComputedStyle(row.element).transform)
-
-    this.content.removeAttribute('animatable')
-    this.clearRowDelays()
-
-    for (const [index, row] of this.rows.entries()) {
-      row.element.style.transform = transforms[index]!
-      row.renderedY = undefined
-    }
-    this.offset = undefined
-
-    // Commit the frozen positions so unchanged targets can start new transitions with only background clearance.
-    void this.content.offsetHeight
-  }
-
-  private applyOffset(offset: number) {
-    if (offset === this.offset) {
-      return
-    }
-
-    this.offset = offset
-
-    for (const row of this.rows) {
-      const y = row.top + offset
-      if (y !== row.renderedY) {
-        row.element.style.transform = `translateY(${y}px)`
-        row.renderedY = y
-      }
-    }
+    this.driver.clear(this.rows)
+    this.driver = createListMotionDriver(mode, this.content, this.requestFrame)
   }
 
   /**
    * Caches natural dimensions independently of background visibility.
    */
   measure(lines: readonly LineElement[]) {
-    this.clearRowDelays()
+    this.driver.clear(this.rows)
     this.anchorIndex = undefined
+    this.offset = undefined
 
     this.rows = lines.map((line) => {
       return {
@@ -207,7 +154,7 @@ export class ListLayout {
     const offset = options.follow ? desired : Math.min(0, Math.max(height - this.height, desired))
 
     let backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay)
-    const wasScrolling = this.animation.enabled && this.animation.driver.transition.duration > 0
+    const wasScrolling = isScrollMotionEnabled(this.animation)
     const configChanged = config.animation !== this.animationConfig
     if (configChanged) {
       this.animation = resolveScrollAnimation(config.animation)
@@ -215,58 +162,67 @@ export class ListLayout {
     }
 
     const animation = this.animation
-    const scrolling = animation.enabled && animation.driver.transition.duration > 0
+    const scrolling = isScrollMotionEnabled(animation)
+    const driverChanged = animation.driver.mode !== this.driver.mode
     const previousAnchor = this.anchorIndex
     this.anchorIndex = index
 
     if (options.reason === 'immediate' || (!scrolling && backgroundDelay === 0)) {
-      this.content.removeAttribute('animatable')
-      this.clearRowDelays()
-      this.applyOffset(offset)
+      if (driverChanged) {
+        this.switchDriver(animation.driver.mode, false)
+      }
+      this.driver.snap(this.rows, offset)
+      this.offset = offset
       return
     }
 
-    if (wasScrolling && !scrolling && backgroundDelay > 0) {
-      this.freezePositions()
-      backgroundDelay = Math.max(0, this.delayUntil - performance.now())
+    const targetUnchanged = offset === this.offset
+    if (driverChanged) {
+      this.switchDriver(animation.driver.mode, true)
+      this.offset = undefined
+      backgroundDelay = Math.max(0, this.delayUntil - this.now())
+    } else if (wasScrolling && !scrolling && backgroundDelay > 0) {
+      this.driver.freeze(this.rows)
+      this.offset = undefined
+      backgroundDelay = Math.max(0, this.delayUntil - this.now())
     }
 
     const stationary = offset === this.offset
-    // Status refreshes must not replace delays belonging to an in-flight target.
+    // Status refreshes must not replace delays or active springs belonging to an in-flight target.
     if (stationary && !configChanged) {
       return
     }
 
+    const reason = driverChanged && targetUnchanged && options.reason === 'follow' ? 'resume' : options.reason
     const plan = createRowTimingPlan(animation, {
-      reason: options.reason,
+      reason,
       anchor: index,
-      previousAnchor: stationary ? index : previousAnchor,
+      previousAnchor: targetUnchanged ? index : previousAnchor,
       rowCount: this.rows.length,
       backgroundDelay,
     })
-    this.updateAnimation(plan)
 
     if (stationary) {
-      if (!scrolling || animation.schedule.mode === 'uniform') {
-        this.clearRowDelays()
-      }
+      this.driver.syncConfig(this.rows, animation, plan)
       return
     }
 
-    for (const [rowIndex, row] of this.rows.entries()) {
-      const delay = plan.rowDelays?.[rowIndex]
-      this.updateRowDelay(row, delay === plan.delay ? undefined : delay)
-    }
-
-    this.applyOffset(offset)
+    this.driver.apply(this.rows, offset, animation, plan)
+    this.offset = offset
   }
 
   /**
-   * Clears timing and anchor history so a new lyric cannot inherit pending motion.
+   * Advances time-driven scroll motion at monotonic timestamp `now` (ms) and returns whether another frame is required.
+   */
+  step(now: number): boolean {
+    return this.driver.step(now)
+  }
+
+  /**
+   * Clears timing, driver state, and anchor history so a new lyric cannot inherit pending motion.
    */
   clear() {
-    this.content.removeAttribute('animatable')
-    this.clearRowDelays()
+    this.driver.clear(this.rows)
 
     this.rows = []
     this.height = 0

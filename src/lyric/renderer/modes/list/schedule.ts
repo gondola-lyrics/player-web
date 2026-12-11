@@ -3,32 +3,52 @@ import type { ListModeConfigRequired, ListScrollAnimationConfig, ListScrollStagg
 import { DEFAULT } from './config'
 
 const BROWSE_DURATION = 200
+const BROWSE_SPRING_RESPONSE = 250
+const BROWSE_SPRING_DAMPING_RATIO = 1
+
+export const MIN_SPRING_RESPONSE = 10
+export const MIN_SPRING_DAMPING_RATIO = 0.1
 
 export type ListLayoutReason = 'follow' | 'browse' | 'resume' | 'background' | 'immediate'
 
 export interface RowTimingPlan {
   /**
-   * Keeps CSS timing active for motion or background clearance, even with zero duration.
+   * Keeps motion or background clearance active, even when motion duration is zero.
    */
   animate: boolean
 
   /**
-   * Motion duration in milliseconds, excluding the start delay.
+   * Indicates whether configured scroll motion itself is active, independent of pending background clearance.
+   */
+  scrolling: boolean
+
+  /**
+   * CSS transition duration in milliseconds, excluding the start delay.
    */
   duration: number
 
   /**
-   * CSS timing function for position changes; blur uses separate timing.
+   * CSS timing function for transition motion; blur uses separate timing.
    */
   easing: string
 
   /**
-   * Container delay in milliseconds, including background clearance, inherited by rows without an override.
+   * Analytic spring natural response period in milliseconds for this layout reason.
+   */
+  response: number
+
+  /**
+   * Analytic spring damping ratio for this layout reason.
+   */
+  dampingRatio: number
+
+  /**
+   * Shared start delay in milliseconds, including background clearance, inherited by rows without an override.
    */
   delay: number
 
   /**
-   * Delays in milliseconds by row index that replace the container delay and already include background clearance.
+   * Delays in milliseconds by row index that replace the shared delay and already include background clearance.
    * Omitted when staggering is inactive.
    */
   rowDelays?: readonly number[]
@@ -65,6 +85,10 @@ const nonNegative = (value: number | undefined, fallback: number): number => {
   return value === undefined || !Number.isFinite(value) ? fallback : Math.max(0, value)
 }
 
+const positiveFloor = (value: number | undefined, fallback: number, min: number): number => {
+  return value === undefined || !Number.isFinite(value) ? fallback : Math.max(min, value)
+}
+
 const resolveStaggerSchedule = (
   config: ListScrollStaggerScheduleConfig | undefined,
   defaults: Required<ListScrollStaggerScheduleConfig>,
@@ -77,27 +101,48 @@ const resolveStaggerSchedule = (
 }
 
 /**
+ * Returns whether scroll motion itself is active for the normalized animation configuration.
+ */
+export const isScrollMotionEnabled = (config: ListModeConfigRequired['scroll']['animation']): boolean => {
+  if (!config.enabled) {
+    return false
+  }
+
+  if (config.driver.mode === 'spring') {
+    return true
+  }
+
+  return config.driver.transition.duration > 0
+}
+
+/**
  * Applies defaults and numeric bounds at consumption time without mutating the caller's configuration.
  */
 export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListModeConfigRequired['scroll']['animation'] => {
   const defaults = DEFAULT.scroll.animation
-  const transition = config.driver?.transition
+  const driver = config.driver
+  const transition = driver?.transition
+  const spring = driver?.spring
   const schedule = config.schedule
-  const mode = schedule?.mode
+  const scheduleMode = schedule?.mode
 
   return {
     enabled: config.enabled ?? defaults.enabled,
 
     driver: {
-      mode: defaults.driver.mode,
+      mode: driver?.mode === 'spring' ? 'spring' : defaults.driver.mode,
       transition: {
         duration: nonNegative(transition?.duration, defaults.driver.transition.duration),
         easing: transition?.easing ?? defaults.driver.transition.easing,
       },
+      spring: {
+        response: positiveFloor(spring?.response, defaults.driver.spring.response, MIN_SPRING_RESPONSE),
+        dampingRatio: positiveFloor(spring?.dampingRatio, defaults.driver.spring.dampingRatio, MIN_SPRING_DAMPING_RATIO),
+      },
     },
 
     schedule: {
-      mode: mode === 'ripple' || mode === 'cascade' ? mode : defaults.schedule.mode,
+      mode: scheduleMode === 'ripple' || scheduleMode === 'cascade' ? scheduleMode : defaults.schedule.mode,
       uniform: { delay: nonNegative(schedule?.uniform?.delay, defaults.schedule.uniform.delay) },
       ripple: resolveStaggerSchedule(schedule?.ripple, defaults.schedule.ripple),
       cascade: resolveStaggerSchedule(schedule?.cascade, defaults.schedule.cascade),
@@ -111,11 +156,14 @@ export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListM
  */
 export const createRowTimingPlan = (config: ListModeConfigRequired['scroll']['animation'], options: RowTimingOptions): RowTimingPlan => {
   const { reason, anchor, previousAnchor, rowCount } = options
-  const { transition } = config.driver
+  const { mode, transition, spring } = config.driver
 
-  const scrolling = reason !== 'immediate' && config.enabled && transition.duration > 0
+  const scrolling = reason !== 'immediate' && isScrollMotionEnabled(config)
   const configuredDuration = reason === 'browse' ? BROWSE_DURATION : transition.duration
-  const duration = scrolling ? configuredDuration : 0
+  const duration = scrolling && mode === 'transition' ? configuredDuration : 0
+
+  const response = reason === 'browse' ? BROWSE_SPRING_RESPONSE : spring.response
+  const dampingRatio = reason === 'browse' ? BROWSE_SPRING_DAMPING_RATIO : spring.dampingRatio
 
   const backgroundDelay = reason === 'immediate' ? 0 : nonNegative(options.backgroundDelay, 0)
   const schedule = config.schedule
@@ -123,9 +171,12 @@ export const createRowTimingPlan = (config: ListModeConfigRequired['scroll']['an
   const delay = Math.max(backgroundDelay, scheduled ? schedule[schedule.mode].delay : 0)
 
   const plan: RowTimingPlan = {
-    animate: duration > 0 || delay > 0,
+    animate: scrolling || delay > 0,
+    scrolling,
     duration,
     easing: transition.easing,
+    response,
+    dampingRatio,
     delay,
   }
 
