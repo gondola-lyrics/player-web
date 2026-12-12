@@ -10,6 +10,7 @@ import { computed } from 'vue'
 import ContentOrder from '../content-order.vue'
 
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
+type ListScrollDriverMode = ListMode['config']['current']['scroll']['animation']['driver']['mode']
 type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
 
 const props = defineProps<{
@@ -87,6 +88,16 @@ const scrollAnimation = computed(() => {
 
 const scrollAnimationConfig = computed(() => {
   return scrollConfig.value.scope('animation')
+})
+
+const scrollDriverMode = computed<ListScrollDriverMode>(() => {
+  return scrollAnimation.value.driver.mode === 'spring' ? 'spring' : 'transition'
+})
+
+const scrollDrivers = computed(() => {
+  return (['transition', 'spring'] as const).map((mode) => {
+    return { value: mode, label: props.i18n.t(`settings.scrollAnimation.${mode}`) }
+  })
 })
 
 const scrollScheduleMode = computed<ListScrollScheduleMode>(() => {
@@ -315,6 +326,12 @@ const updateScrollAnimation = (enabled: boolean) => {
   scrollAnimationConfig.value.merge('enabled', enabled)
 }
 
+const updateScrollDriver = (value: unknown) => {
+  if (value === 'transition' || value === 'spring') {
+    scrollAnimationConfig.value.merge('driver.mode', value)
+  }
+}
+
 const updateScrollDuration = (value: number | null) => {
   if (isFiniteNumber(value)) {
     scrollAnimationConfig.value.merge('driver.transition.duration', value)
@@ -323,6 +340,18 @@ const updateScrollDuration = (value: number | null) => {
 
 const updateScrollEasing = (value: string) => {
   scrollAnimationConfig.value.merge('driver.transition.easing', value)
+}
+
+const updateScrollSpringResponse = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge('driver.spring.response', value)
+  }
+}
+
+const updateScrollSpringDampingRatio = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge('driver.spring.dampingRatio', value)
+  }
 }
 
 const updateScrollSchedule = (value: unknown) => {
@@ -642,30 +671,74 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
           <NSwitch :value="scrollAnimation.enabled" :aria-label="i18n.t('settings.scrollAnimation.enabled')" @update:value="updateScrollAnimation" />
         </NFormItem>
 
-        <NFormItem :label="i18n.t('settings.scrollAnimation.duration')">
+        <NFormItem :label="i18n.t('settings.scrollAnimation.driver')">
           <div class="full-width">
-            <NInputNumber
-              :value="scrollAnimation.driver.transition.duration"
+            <NSelect
+              :value="scrollDriverMode"
+              :options="scrollDrivers"
               :disabled="!scrollAnimation.enabled"
-              :min="0"
-              :step="50"
-              :precision="0"
-              :aria-label="i18n.t('settings.scrollAnimation.duration')"
-              @update:value="updateScrollDuration"
+              :aria-label="i18n.t('settings.scrollAnimation.driver')"
+              @update:value="updateScrollDriver"
             />
-            <div class="field-hint">{{ i18n.t('settings.scrollAnimation.durationHint') }}</div>
+            <div class="field-hint">{{ i18n.t(`settings.scrollAnimation.${scrollDriverMode}Hint`) }}</div>
           </div>
         </NFormItem>
 
-        <NFormItem :label="i18n.t('settings.scrollAnimation.easing')">
-          <NInput
-            :value="scrollAnimation.driver.transition.easing"
-            :disabled="!scrollAnimation.enabled"
-            :aria-label="i18n.t('settings.scrollAnimation.easing')"
-            placeholder="ease"
-            @update:value="updateScrollEasing"
-          />
-        </NFormItem>
+        <div :key="scrollDriverMode">
+          <template v-if="scrollDriverMode === 'transition'">
+            <NFormItem :label="i18n.t('settings.scrollAnimation.duration')">
+              <div class="full-width">
+                <NInputNumber
+                  :value="scrollAnimation.driver.transition.duration"
+                  :disabled="!scrollAnimation.enabled"
+                  :min="0"
+                  :step="50"
+                  :precision="0"
+                  :aria-label="i18n.t('settings.scrollAnimation.duration')"
+                  @update:value="updateScrollDuration"
+                />
+                <div class="field-hint">{{ i18n.t('settings.scrollAnimation.durationHint') }}</div>
+              </div>
+            </NFormItem>
+
+            <NFormItem :label="i18n.t('settings.scrollAnimation.easing')">
+              <NInput
+                :value="scrollAnimation.driver.transition.easing"
+                :disabled="!scrollAnimation.enabled"
+                :aria-label="i18n.t('settings.scrollAnimation.easing')"
+                placeholder="ease"
+                @update:value="updateScrollEasing"
+              />
+            </NFormItem>
+          </template>
+
+          <template v-else>
+            <div class="field-pair">
+              <NFormItem :label="i18n.t('settings.scrollAnimation.response')">
+                <NInputNumber
+                  :value="scrollAnimation.driver.spring.response"
+                  :disabled="!scrollAnimation.enabled"
+                  :min="10"
+                  :step="50"
+                  :precision="0"
+                  :aria-label="i18n.t('settings.scrollAnimation.response')"
+                  @update:value="updateScrollSpringResponse"
+                />
+              </NFormItem>
+              <NFormItem :label="i18n.t('settings.scrollAnimation.dampingRatio')">
+                <NInputNumber
+                  :value="scrollAnimation.driver.spring.dampingRatio"
+                  :disabled="!scrollAnimation.enabled"
+                  :min="0.1"
+                  :step="0.05"
+                  :aria-label="i18n.t('settings.scrollAnimation.dampingRatio')"
+                  @update:value="updateScrollSpringDampingRatio"
+                />
+              </NFormItem>
+            </div>
+            <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.springParamsHint') }}</div>
+          </template>
+        </div>
 
         <NFormItem :label="i18n.t('settings.scrollAnimation.mode')">
           <div class="full-width">
