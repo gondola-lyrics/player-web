@@ -10,10 +10,8 @@
   visibility: hidden;
   pointer-events: none;
   // Keep the hidden pose beneath the main content, including the scaled top padding.
-  transform: translate3d(0, max(-60%, -10px), 0) scale(0.9);
+  transform: translateY(max(-60%, -10px)) scale(0.9);
   transform-origin: left top;
-  // Keep the text raster on the same layer when the scale transition finishes at a fractional position.
-  will-change: transform, opacity;
   transition: none;
 
   > .#{build-class-name('background')} {
@@ -24,6 +22,7 @@
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
+    // Keep the text raster on a composited layer when the scale transition finishes at a fractional position.
     transform: translate3d(0, 0, 0) scale(1);
   }
 
