@@ -42,6 +42,9 @@ interface MaskPart extends MaskWord {
   geometry?: MaskGeometry
   start: number
   position?: number
+  mounted: boolean
+  image?: string
+  size?: string
 }
 
 interface MaskGroup {
@@ -185,34 +188,61 @@ const isSameGeometry = (previous: MaskGeometry | undefined, next: MaskGeometry):
   })
 }
 
-const applyGeometry = (part: MaskPart, geometry: MaskGeometry) => {
+const updateGeometry = (part: MaskPart, geometry: MaskGeometry): boolean => {
   if (isSameGeometry(part.geometry, geometry)) {
-    return
+    return false
   }
 
   part.geometry = geometry
   part.position = undefined
-  if (geometry.width === 0) {
+  part.image = undefined
+  part.size = undefined
+  return true
+}
+
+const unmountMask = (part: MaskPart) => {
+  if (!part.mounted) {
     return
   }
 
-  const { width, feather, padding, layers } = geometry
-  part.wipe.classList.add(MASKED_CLASS)
-  const style = part.wipe.style
-  if (layers.length === 0) {
-    const expandedWidth = width + padding
-    style.maskImage = maskGradient(expandedWidth, feather)
-    // Extend both solid-color ends without shifting the sweep over the text.
-    style.maskSize = `${2 * expandedWidth + feather}px 100%`
-  } else {
-    style.maskImage = layers.map((layer) => maskGradient(layer.width + padding, feather)).join(', ')
-    style.maskSize = layers.map((layer) => `${2 * (layer.width + padding) + feather}px ${layer.height}px`).join(', ')
+  part.wipe.classList.remove(MASKED_CLASS)
+  part.wipe.style.maskImage = ''
+  part.wipe.style.maskSize = ''
+  part.wipe.style.maskPosition = ''
+  part.mounted = false
+  part.position = undefined
+}
+
+const mountMask = (part: MaskPart) => {
+  const geometry = part.geometry
+  if (!geometry || geometry.width === 0) {
+    unmountMask(part)
+    return
   }
+
+  if (part.image === undefined || part.size === undefined) {
+    const { width, feather, padding, layers } = geometry
+    if (layers.length === 0) {
+      const expandedWidth = width + padding
+      part.image = maskGradient(expandedWidth, feather)
+      // Extend both solid-color ends without shifting the sweep over the text.
+      part.size = `${2 * expandedWidth + feather}px 100%`
+    } else {
+      part.image = layers.map((layer) => maskGradient(layer.width + padding, feather)).join(', ')
+      part.size = layers.map((layer) => `${2 * (layer.width + padding) + feather}px ${layer.height}px`).join(', ')
+    }
+  }
+
+  part.wipe.classList.add(MASKED_CLASS)
+  part.wipe.style.maskImage = part.image
+  part.wipe.style.maskSize = part.size
+  part.mounted = true
+  part.position = undefined
 }
 
 const paintWord = (part: MaskPart, cursor: number) => {
   const geometry = part.geometry
-  if (!geometry || geometry.width === 0) {
+  if (!part.mounted || !geometry || geometry.width === 0) {
     return
   }
 
@@ -246,8 +276,12 @@ export class MaskAnimationHost {
 
   private readonly groups: MaskGroup[] = []
   private pending?: MaskGeometry[][]
+  private active = false
 
-  constructor(words: readonly MaskWord[], lineTime?: TimeRange) {
+  constructor(
+    words: readonly MaskWord[],
+    private readonly lineTime?: TimeRange,
+  ) {
     for (const word of words) {
       let group = this.groups.at(-1)
       const previous = group?.parts.at(-1)?.range
@@ -256,7 +290,7 @@ export class MaskAnimationHost {
         group = { parts: [], index: 0, time: -Infinity }
         this.groups.push(group)
       }
-      group.parts.push({ ...word, start: 0 })
+      group.parts.push({ ...word, start: 0, mounted: false })
     }
 
     for (const group of this.groups) {
@@ -290,6 +324,33 @@ export class MaskAnimationHost {
   }
 
   /**
+   * Attaches mask styles only while the source is active so inactive rows avoid offscreen mask compositing.
+   */
+  updateState(active: boolean, lyricTime: number) {
+    if (active === this.active) {
+      return
+    }
+
+    this.active = active
+    if (!active) {
+      for (const group of this.groups) {
+        for (const part of group.parts) {
+          unmountMask(part)
+        }
+      }
+      return
+    }
+
+    const sample = sampleLineTime(lyricTime, this.lineTime)
+    for (const group of this.groups) {
+      for (const part of group.parts) {
+        mountMask(part)
+      }
+      this.paintGroup(group, sample)
+    }
+  }
+
+  /**
    * Reads layout geometry for every word without writing mask styles so callers can batch reads across lines.
    */
   read() {
@@ -314,10 +375,15 @@ export class MaskAnimationHost {
         const measured = geometry[index]!
         part.start = width
         width += measured.width
-        applyGeometry(part, measured)
+        const changed = updateGeometry(part, measured)
+        if (this.active && (changed || (!part.mounted && measured.width > 0))) {
+          mountMask(part)
+        }
       }
 
-      this.paintGroup(group, group.time)
+      if (this.active) {
+        this.paintGroup(group, group.time)
+      }
     }
   }
 
@@ -331,6 +397,10 @@ export class MaskAnimationHost {
 
   private paintGroup(group: MaskGroup, time: number) {
     group.time = time
+    if (!this.active) {
+      return
+    }
+
     const parts = group.parts
     while (group.index > 0 && time < parts[group.index]!.range.start) {
       group.index--

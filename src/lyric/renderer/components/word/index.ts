@@ -119,9 +119,10 @@ export class TimedWords {
   }
 
   /**
-   * Synchronizes word lift with the source's activation and playback state.
+   * Synchronizes word lift and highlight masks with the source's activation and playback state.
    */
   updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+    this.mask?.updateState(active, lyricTime)
     for (const word of this.words) {
       word.float?.updateState(active, lyricTime, playing, timeChanged)
     }
