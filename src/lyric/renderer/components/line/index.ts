@@ -17,6 +17,7 @@ export class LineElement {
   private readonly main: LineContentElement
   private readonly backgrounds: LineContentElement[] = []
   private readonly background?: BackgroundElement
+  private readonly cues: TimeCue[] = []
   private active?: boolean
   private played?: boolean
   private current?: boolean
@@ -28,7 +29,7 @@ export class LineElement {
     index: number,
     display: ContentDisplay,
     interactions: LineInteractions,
-    onActiveChange: () => void,
+    onActiveChange: (index: number) => void,
   ) {
     this.element = document.createElement('div')
     this.element.className = buildClassName('wrapper')
@@ -44,6 +45,29 @@ export class LineElement {
         this.backgrounds.push(content)
         this.background.element.appendChild(content.element)
       }
+    }
+
+    if (line.time?.end !== undefined) {
+      this.cues.push({
+        range: { start: line.time.end },
+        update: (lyricTime, playing) => {
+          this.syncPlayed(lyricTime, playing)
+          return false
+        },
+      })
+    }
+  }
+
+  private syncPlayed(lyricTime: number, playing: boolean) {
+    const played = this.active !== true && lyricTime >= (this.line.time?.end ?? Infinity)
+    if (played === this.played) {
+      return
+    }
+
+    this.element.toggleAttribute('played', played)
+    this.played = played
+    for (const background of this.backgrounds) {
+      background.updateState(!played, lyricTime, playing, false)
     }
   }
 
@@ -66,7 +90,7 @@ export class LineElement {
    * Timeline entries for every source, including background vocals that start before the main line.
    */
   get timeCues(): TimeCue[] {
-    return [...this.main.timeCues, ...this.backgrounds.flatMap((background) => background.timeCues)]
+    return [...this.cues, ...this.main.timeCues, ...this.backgrounds.flatMap((background) => background.timeCues)]
   }
 
   /**
@@ -144,13 +168,31 @@ export class LineElement {
   }
 
   /**
+   * Reads main and background mask geometry without writing styles.
+   */
+  readWords() {
+    this.main.readWords()
+    for (const background of this.backgrounds) {
+      background.readWords()
+    }
+  }
+
+  /**
+   * Applies main and background mask geometry collected by `readWords()`.
+   */
+  applyWords() {
+    this.main.applyWords()
+    for (const background of this.backgrounds) {
+      background.applyWords()
+    }
+  }
+
+  /**
    * Refreshes the main and background masks after fonts or wrapping change.
    */
   measureWords() {
-    this.main.measureWords()
-    for (const background of this.backgrounds) {
-      background.measureWords()
-    }
+    this.readWords()
+    this.applyWords()
   }
 
   /**
@@ -185,6 +227,7 @@ export class LineElement {
     }
 
     this.backgrounds.length = 0
+    this.cues.length = 0
     this.element.remove()
   }
 }

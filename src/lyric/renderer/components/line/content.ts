@@ -78,7 +78,7 @@ export class LineContentElement {
     private readonly index: number,
     display: ContentDisplay,
     private readonly interactions: LineInteractions,
-    private readonly onActiveChange: () => void,
+    private readonly onActiveChange: (index: number) => void,
     private readonly background = false,
   ) {
     this.element = document.createElement('div')
@@ -130,7 +130,7 @@ export class LineContentElement {
       this.element.toggleAttribute('active', active)
       this.text?.toggleAttribute('active', active)
       this.renderedActive = active
-      this.onActiveChange()
+      this.onActiveChange(this.index)
     }
     if (played !== this.renderedPlayed) {
       this.element.toggleAttribute('played', played)
@@ -266,6 +266,14 @@ export class LineContentElement {
     this.lyricTime = lyricTime
     this.playing = playing
     this.syncState(timeChanged)
+  }
+
+  readWords() {
+    this.words?.read()
+  }
+
+  applyWords() {
+    this.words?.apply()
   }
 
   measureWords() {

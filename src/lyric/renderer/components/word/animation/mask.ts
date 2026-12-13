@@ -168,7 +168,28 @@ const sampleLineTime = (time: number, lineTime?: TimeRange): number => {
   return time
 }
 
+const isSameGeometry = (previous: MaskGeometry | undefined, next: MaskGeometry): boolean => {
+  if (
+    !previous ||
+    previous.width !== next.width ||
+    previous.feather !== next.feather ||
+    previous.padding !== next.padding ||
+    previous.layers.length !== next.layers.length
+  ) {
+    return false
+  }
+
+  return previous.layers.every((layer, index) => {
+    const other = next.layers[index]!
+    return layer.width === other.width && layer.left === other.left && layer.top === other.top && layer.height === other.height
+  })
+}
+
 const applyGeometry = (part: MaskPart, geometry: MaskGeometry) => {
+  if (isSameGeometry(part.geometry, geometry)) {
+    return
+  }
+
   part.geometry = geometry
   part.position = undefined
   if (geometry.width === 0) {
@@ -224,6 +245,7 @@ export class MaskAnimationHost {
   readonly cues: TimeCue[] = []
 
   private readonly groups: MaskGroup[] = []
+  private pending?: MaskGeometry[][]
 
   constructor(words: readonly MaskWord[], lineTime?: TimeRange) {
     for (const word of words) {
@@ -268,11 +290,24 @@ export class MaskAnimationHost {
   }
 
   /**
-   * Rebuilds mask geometry and repaints at the last sampled time, including while paused.
+   * Reads layout geometry for every word without writing mask styles so callers can batch reads across lines.
    */
-  measure() {
-    for (const group of this.groups) {
-      const geometry = group.parts.map(measureWord)
+  read() {
+    this.pending = this.groups.map((group) => group.parts.map(measureWord))
+  }
+
+  /**
+   * Writes the previously read mask geometry and repaints at the last sampled time, including while paused.
+   */
+  apply() {
+    const pending = this.pending
+    if (!pending) {
+      return
+    }
+
+    this.pending = undefined
+    for (const [groupIndex, group] of this.groups.entries()) {
+      const geometry = pending[groupIndex]!
       let width = 0
 
       for (const [index, part] of group.parts.entries()) {
@@ -284,6 +319,14 @@ export class MaskAnimationHost {
 
       this.paintGroup(group, group.time)
     }
+  }
+
+  /**
+   * Rebuilds mask geometry and repaints at the last sampled time, including while paused.
+   */
+  measure() {
+    this.read()
+    this.apply()
   }
 
   private paintGroup(group: MaskGroup, time: number) {

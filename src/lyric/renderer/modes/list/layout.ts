@@ -107,11 +107,8 @@ export class ListLayout {
    * Caches natural dimensions independently of background visibility.
    */
   measure(lines: readonly LineElement[]) {
-    this.driver.clear(this.rows)
-    this.anchorIndex = undefined
-    this.offset = undefined
-
-    this.rows = lines.map((line) => {
+    // Read all row dimensions before clearing driver attributes so callers can finish the read phase cleanly.
+    const rows = lines.map((line) => {
       return {
         line,
         element: line.element,
@@ -120,6 +117,11 @@ export class ListLayout {
         anchor: 0,
       }
     })
+
+    this.driver.clear(this.rows)
+    this.anchorIndex = undefined
+    this.offset = undefined
+    this.rows = rows
   }
 
   /**

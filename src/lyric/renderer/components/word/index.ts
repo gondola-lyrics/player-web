@@ -128,6 +128,20 @@ export class TimedWords {
   }
 
   /**
+   * Reads highlight geometry without mutating mask styles.
+   */
+  read() {
+    this.mask?.read()
+  }
+
+  /**
+   * Applies highlight geometry collected by `read()`.
+   */
+  apply() {
+    this.mask?.apply()
+  }
+
+  /**
    * Recomputes highlight geometry after the font or available width changes.
    */
   measure() {

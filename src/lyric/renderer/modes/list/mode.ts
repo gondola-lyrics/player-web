@@ -47,6 +47,9 @@ export class ListMode implements RenderMode {
   private lines: LineElement[] = []
   private duet?: ListModeConfigRequired['layout']['duet']
   private pendingConfigChanges = new Set<ListModeConfigKeys>()
+  private activeIndexes = new Set<number>()
+  private currentIndexes = new Set<number>()
+  private focusedIndexes = new Set<number>()
 
   private styleInitialized = false
   private interactionDirty = true
@@ -55,8 +58,11 @@ export class ListMode implements RenderMode {
   private positionDelay = 0
   private backgroundsDirty = true
   private blurDirty = true
+  private lineStateDirty = true
 
   private viewportHeight = 0
+  private playing?: boolean
+  private showAllBackgrounds?: boolean
   private following = false
   private browsing = false
   private isDisposed = false
@@ -83,7 +89,15 @@ export class ListMode implements RenderMode {
     }
   }
 
-  private handleActiveChange = () => {
+  private handleActiveChange = (index: number) => {
+    const line = this.lines[index]
+    if (line) {
+      if (line.isFocused) {
+        this.focusedIndexes.add(index)
+      } else {
+        this.focusedIndexes.delete(index)
+      }
+    }
     this.blurDirty = true
     this.backgroundsDirty = true
   }
@@ -141,6 +155,13 @@ export class ListMode implements RenderMode {
     }
 
     this.scroll.reset(0)
+    this.activeIndexes.clear()
+    this.currentIndexes.clear()
+    this.focusedIndexes.clear()
+    this.showAllBackgrounds = undefined
+    this.lineStateDirty = true
+    this.backgroundsDirty = true
+    this.blurDirty = true
     this.layoutDirty = true
   }
 
@@ -201,7 +222,7 @@ export class ListMode implements RenderMode {
     }
   }
 
-  private syncContent(changes: RenderChanges, configChanges: ReadonlySet<ListModeConfigKeys>) {
+  private syncContent(changes: RenderChanges, configChanges: ReadonlySet<ListModeConfigKeys>): boolean {
     this.syncFonts()
     this.syncMotionPreference()
 
@@ -220,6 +241,8 @@ export class ListMode implements RenderMode {
     if (timeCuesChanged) {
       this.timeline.replace(this.lines.flatMap((line) => line.timeCues))
     }
+
+    return timeCuesChanged
   }
 
   private updateAlignment() {
@@ -244,7 +267,13 @@ export class ListMode implements RenderMode {
     this.layoutDirty = true
   }
 
-  private updateLineState(activeIndexes: readonly number[], currentIndexes: readonly number[], timeChanged: boolean) {
+  private updateLineState(
+    activeIndexes: readonly number[],
+    currentIndexes: readonly number[],
+    fullSync: boolean,
+    playingChanged: boolean,
+    timeChanged: boolean,
+  ) {
     if (!this.host) {
       return
     }
@@ -254,9 +283,54 @@ export class ListMode implements RenderMode {
     const lyricTime = this.host.player.currentTime + this.host.player.currentOffset
     const playing = this.host.player.currentPlaying
 
-    for (const [index, line] of this.lines.entries()) {
-      line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+    if (fullSync) {
+      for (const [index, line] of this.lines.entries()) {
+        line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+      }
+    } else {
+      const dirty = new Set<number>()
+      for (const index of this.activeIndexes) {
+        if (!active.has(index)) {
+          dirty.add(index)
+        }
+      }
+      for (const index of active) {
+        if (!this.activeIndexes.has(index)) {
+          dirty.add(index)
+        }
+      }
+
+      for (const index of this.currentIndexes) {
+        if (!current.has(index)) {
+          dirty.add(index)
+        }
+      }
+      for (const index of current) {
+        if (!this.currentIndexes.has(index)) {
+          dirty.add(index)
+        }
+      }
+
+      if (playingChanged) {
+        for (const index of active) {
+          dirty.add(index)
+        }
+        for (const index of current) {
+          dirty.add(index)
+        }
+        for (const index of this.focusedIndexes) {
+          dirty.add(index)
+        }
+      }
+
+      for (const index of dirty) {
+        this.lines[index]?.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+      }
     }
+
+    this.activeIndexes = active
+    this.currentIndexes = current
+    this.lineStateDirty = false
   }
 
   private updateBackgrounds(immediate = false) {
@@ -272,6 +346,7 @@ export class ListMode implements RenderMode {
         this.positionDelay = Math.max(this.positionDelay, line.backgroundExitDelay)
       }
     }
+    this.showAllBackgrounds = showAll
     this.backgroundsDirty = false
   }
 
@@ -329,20 +404,27 @@ export class ListMode implements RenderMode {
       return
     }
 
-    const layoutChanged = this.layoutDirty || changes.size || configChanges.has('layout')
+    const layoutChanged = this.layoutDirty || changes.size || configChanges.has('layout.duet')
+    const gapChanged = configChanges.has('layout.gap')
     if (layoutChanged) {
       this.viewportHeight = this.element.clientHeight
       for (const line of this.lines) {
-        line.measureWords()
+        line.readWords()
       }
 
       this.layout.measure(this.lines)
+      for (const line of this.lines) {
+        line.applyWords()
+      }
+
       this.layoutDirty = this.viewportHeight === 0
+      this.positionsDirty = true
+    } else if (gapChanged) {
       this.positionsDirty = true
     }
 
     const anchorChanged = configChanges.has('scroll.anchor') || configChanges.has('scroll.follow')
-    const immediate = layoutChanged || anchorChanged || changes.time || this.hasStoppedBackgroundTransition(configChanges)
+    const immediate = layoutChanged || gapChanged || anchorChanged || changes.time || this.hasStoppedBackgroundTransition(configChanges)
 
     this.positionLines(immediate ? 'immediate' : reason)
   }
@@ -399,6 +481,9 @@ export class ListMode implements RenderMode {
     this.syncMotionPreference()
 
     this.pendingConfigChanges = new Set()
+    this.activeIndexes = new Set()
+    this.currentIndexes = new Set()
+    this.focusedIndexes = new Set()
     this.styleInitialized = false
     this.interactionDirty = true
     this.layoutDirty = true
@@ -406,8 +491,11 @@ export class ListMode implements RenderMode {
     this.positionDelay = 0
     this.backgroundsDirty = true
     this.blurDirty = true
+    this.lineStateDirty = true
     this.duet = undefined
     this.viewportHeight = 0
+    this.playing = undefined
+    this.showAllBackgrounds = undefined
     this.following = false
     this.browsing = false
 
@@ -459,15 +547,16 @@ export class ListMode implements RenderMode {
       return
     }
 
+    const wasFollowing = this.following
     const wasBrowsing = this.browsing
     const previousAnchor = this.scroll.index
 
-    const { currentInfo, activeIndexes, currentIndexes } = this.host.player
+    const { currentInfo, activeIndexes, currentIndexes, currentPlaying } = this.host.player
     const list = this.config.current
     const timed = currentInfo.timing === TimingLevel.LINE || currentInfo.timing === TimingLevel.WORD
     const follow = list.scroll.follow && timed
     this.following = follow
-    this.syncContent(changes, configChanges)
+    const timeCuesChanged = this.syncContent(changes, configChanges)
 
     if (changes.seek) {
       this.scroll.reset()
@@ -478,13 +567,35 @@ export class ListMode implements RenderMode {
     this.browsing = this.scroll.isBrowsing
 
     this.updateAlignment()
-    this.updateLineState(activeIndexes, currentIndexes, changes.time)
-    this.updateBackgrounds(changes.lyric || changes.time || changes.size || this.layoutDirty || configChanges.has('layout'))
+
+    const playingChanged = this.playing !== undefined && currentPlaying !== this.playing
+    this.playing = currentPlaying
+    const fullLineState = this.lineStateDirty || changes.lyric || changes.time || timeCuesChanged
+    this.updateLineState(activeIndexes, currentIndexes, fullLineState, playingChanged, changes.time)
+
+    const showAll = !this.following || this.scroll.isBrowsing
+    const immediateBackgrounds = changes.lyric || changes.time || changes.size || this.layoutDirty || configChanges.has('layout')
+    if (this.backgroundsDirty || showAll !== this.showAllBackgrounds || configChanges.has('content.background') || immediateBackgrounds) {
+      this.updateBackgrounds(immediateBackgrounds)
+    }
 
     const reason = this.resolvePositionReason(wasBrowsing, previousAnchor)
     this.updateLayout(changes, configChanges, reason)
-    this.updateBlur(changes.lyric || changes.time)
-    this.timeline.sync()
+
+    if (
+      this.blurDirty ||
+      this.following !== wasFollowing ||
+      this.browsing !== wasBrowsing ||
+      configChanges.has('effect.blur') ||
+      changes.lyric ||
+      changes.time
+    ) {
+      this.updateBlur(changes.lyric || changes.time)
+    }
+
+    if (changes.time && !timeCuesChanged) {
+      this.timeline.sync()
+    }
   }
 
   /**
@@ -521,6 +632,11 @@ export class ListMode implements RenderMode {
 
     this.config.event.remove('update', this.handleConfigUpdate)
     this.pendingConfigChanges.clear()
+    this.activeIndexes.clear()
+    this.currentIndexes.clear()
+    this.focusedIndexes.clear()
+    this.playing = undefined
+    this.showAllBackgrounds = undefined
     clearLineInteraction(this.host.element)
 
     this.observer?.disconnect()
