@@ -1,18 +1,18 @@
-import type { ListModeConfigRequired } from './config'
+import type { ListScrollConfigRequired } from './config'
 
 import { DEFAULT } from './config'
 
 const MAX_TIMEOUT = 2 ** 31 - 1
 const TOUCH_STEP = 48
 
-export class ListScroll {
+export class ScrollInput {
   private readonly touches = new Set<number>()
   private document: Document | null = null
   private pointerId: number | null = null
   private touchY: number | undefined
   private timer: ReturnType<typeof setTimeout> | null = null
   private resumeAt = 0
-  private resume = DEFAULT.scroll.resume
+  private resume = DEFAULT.resume
   private canFollow = false
   private lineCount = 0
   private anchorIndex = 0
@@ -143,7 +143,7 @@ export class ListScroll {
       return
     }
 
-    const delay = Number.isFinite(this.resume.delay) ? Math.max(0, this.resume.delay) : DEFAULT.scroll.resume.delay
+    const delay = Number.isFinite(this.resume.delay) ? Math.max(0, this.resume.delay) : DEFAULT.resume.delay
     this.resumeAt = performance.now() + delay
     this.timer = setTimeout(this.handleResume, Math.min(delay, MAX_TIMEOUT))
   }
@@ -168,7 +168,7 @@ export class ListScroll {
    * Keeps the manual anchor during browsing and follows the active index otherwise.
    * An undefined active index suspends automatic following.
    */
-  update(activeIndex: number | undefined, lineCount: number, resume: ListModeConfigRequired['scroll']['resume']) {
+  update(activeIndex: number | undefined, lineCount: number, resume: ListScrollConfigRequired['resume']) {
     this.syncDocument()
     const canFollow = activeIndex !== undefined
     const resumeChanged = canFollow !== this.canFollow || resume !== this.resume

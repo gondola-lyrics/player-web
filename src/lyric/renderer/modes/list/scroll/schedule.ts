@@ -1,4 +1,4 @@
-import type { ListModeConfigRequired, ListScrollAnimationConfig, ListScrollStaggerScheduleConfig } from './config'
+import type { ListScrollAnimationConfig, ListScrollConfigRequired, ListScrollStaggerScheduleConfig } from './config'
 
 import { DEFAULT } from './config'
 
@@ -103,7 +103,7 @@ const resolveStaggerSchedule = (
 /**
  * Returns whether scroll motion itself is active for the normalized animation configuration.
  */
-export const isScrollMotionEnabled = (config: ListModeConfigRequired['scroll']['animation']): boolean => {
+export const isScrollMotionEnabled = (config: ListScrollConfigRequired['animation']): boolean => {
   if (!config.enabled) {
     return false
   }
@@ -118,8 +118,8 @@ export const isScrollMotionEnabled = (config: ListModeConfigRequired['scroll']['
 /**
  * Applies defaults and numeric bounds at consumption time without mutating the caller's configuration.
  */
-export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListModeConfigRequired['scroll']['animation'] => {
-  const defaults = DEFAULT.scroll.animation
+export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListScrollConfigRequired['animation'] => {
+  const defaults = DEFAULT.animation
   const driver = config.driver
   const transition = driver?.transition
   const spring = driver?.spring
@@ -154,7 +154,7 @@ export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListM
  * Combines normalized follow delays with background clearance using the later start time.
  * Other reasons bypass the schedule, and immediate positioning also bypasses background clearance.
  */
-export const createRowTimingPlan = (config: ListModeConfigRequired['scroll']['animation'], options: RowTimingOptions): RowTimingPlan => {
+export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'], options: RowTimingOptions): RowTimingPlan => {
   const { reason, anchor, previousAnchor, rowCount } = options
   const { mode, transition, spring } = config.driver
 

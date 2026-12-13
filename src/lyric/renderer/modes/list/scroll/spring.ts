@@ -7,14 +7,14 @@ const VELOCITY_EPSILON = 0.5
 const ACCELERATION_EPSILON = 5
 
 const resolveOmega = (responseMs: number): number => {
-  const safeResponse = Number.isFinite(responseMs) ? Math.max(MIN_SPRING_RESPONSE, responseMs) : DEFAULT.scroll.animation.driver.spring.response
+  const safeResponse = Number.isFinite(responseMs) ? Math.max(MIN_SPRING_RESPONSE, responseMs) : DEFAULT.animation.driver.spring.response
 
   return (2 * Math.PI) / (safeResponse / 1000)
 }
 
 const resolveDampingRatio = (dampingRatio: number): number => {
   if (!Number.isFinite(dampingRatio)) {
-    return DEFAULT.scroll.animation.driver.spring.dampingRatio
+    return DEFAULT.animation.driver.spring.dampingRatio
   }
 
   return Math.max(MIN_SPRING_DAMPING_RATIO, dampingRatio)
@@ -264,11 +264,7 @@ export class SpringChannel {
   private readonly spring: AnalyticSpring
   private pending?: PendingSpringTarget
 
-  constructor(
-    initial = 0,
-    responseMs = DEFAULT.scroll.animation.driver.spring.response,
-    dampingRatio = DEFAULT.scroll.animation.driver.spring.dampingRatio,
-  ) {
+  constructor(initial = 0, responseMs = DEFAULT.animation.driver.spring.response, dampingRatio = DEFAULT.animation.driver.spring.dampingRatio) {
     this.spring = AnalyticSpring.fromResponse(responseMs, dampingRatio, initial)
   }
 

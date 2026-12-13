@@ -1,4 +1,4 @@
-import type { ListModeConfigRequired, ListScrollDriverMode } from './config'
+import type { ListScrollConfigRequired, ListScrollDriverMode } from './config'
 import type { RowTimingPlan } from './schedule'
 
 import { buildLineVariableKey, buildRootVariableKey } from '@root/lyric/renderer/style/css'
@@ -36,12 +36,12 @@ export interface ListMotionDriver {
   /**
    * Commits target positions using the resolved animation configuration and timing plan.
    */
-  apply(rows: readonly LayoutRow[], offset: number, config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan): void
+  apply(rows: readonly LayoutRow[], offset: number, config: ListScrollConfigRequired['animation'], plan: RowTimingPlan): void
 
   /**
    * Applies configuration updates when the target offset did not change.
    */
-  syncConfig(rows: readonly LayoutRow[], config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan): void
+  syncConfig(rows: readonly LayoutRow[], config: ListScrollConfigRequired['animation'], plan: RowTimingPlan): void
 
   /**
    * Freezes in-flight motion at current visual positions before rebuilding a zero-duration background wait.
@@ -195,7 +195,7 @@ export class TransitionDriver implements ListMotionDriver {
     this.writeOffset(rows, offset)
   }
 
-  apply(rows: readonly LayoutRow[], offset: number, _config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan) {
+  apply(rows: readonly LayoutRow[], offset: number, _config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
     this.updateAnimation(plan)
 
     for (const [rowIndex, row] of rows.entries()) {
@@ -206,7 +206,7 @@ export class TransitionDriver implements ListMotionDriver {
     this.writeOffset(rows, offset)
   }
 
-  syncConfig(rows: readonly LayoutRow[], config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan) {
+  syncConfig(rows: readonly LayoutRow[], config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
     this.updateAnimation(plan)
     if (!plan.scrolling || config.schedule.mode === 'uniform') {
       this.clearRowDelays(rows)
@@ -376,7 +376,7 @@ export class SpringDriver implements ListMotionDriver {
     this.lastTime = undefined
   }
 
-  apply(rows: readonly LayoutRow[], offset: number, _config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan) {
+  apply(rows: readonly LayoutRow[], offset: number, _config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
     const now = this.now()
     if (this.active) {
       this.advanceTo(now)
@@ -409,7 +409,7 @@ export class SpringDriver implements ListMotionDriver {
     }
   }
 
-  syncConfig(rows: readonly LayoutRow[], _config: ListModeConfigRequired['scroll']['animation'], plan: RowTimingPlan) {
+  syncConfig(rows: readonly LayoutRow[], _config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
     if (!this.active) {
       return
     }

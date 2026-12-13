@@ -2,7 +2,7 @@ import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model
 import type { RenderChanges, RenderFrameResult, RenderHost, RenderMode } from '@root/lyric/renderer/types'
 import type { ListModeConfig, ListModeConfigKeys, ListModeConfigManager, ListModeConfigRequired } from './config'
 import type { ListModeEventMap } from './events'
-import type { ListLayoutReason } from './schedule'
+import type { ListLayoutReason } from './scroll'
 
 import { TimingLevel } from '@gondola-lyrics/model/common'
 
@@ -128,6 +128,7 @@ export class ListMode implements RenderMode {
     }
 
     this.observer.disconnect()
+    this.scroll.clear(this.layout.rows)
     this.layout.clear()
     for (const line of this.lines) {
       line.dispose()
@@ -378,7 +379,7 @@ export class ListMode implements RenderMode {
       this.positionsDirty = false
     }
 
-    this.layout.position(this.scroll.index, this.viewportHeight, list.scroll, {
+    this.scroll.position(this.layout, this.viewportHeight, list.scroll, {
       follow: this.following,
       reason: this.reducedMotion?.matches ? 'immediate' : reason,
       delay: this.positionDelay,
@@ -400,7 +401,7 @@ export class ListMode implements RenderMode {
   }
 
   private updateLayout(changes: RenderChanges, configChanges: ReadonlySet<ListModeConfigKeys>, reason: ListLayoutReason) {
-    if (!this.element || !this.layout) {
+    if (!this.element || !this.layout || !this.scroll) {
       return
     }
 
@@ -413,6 +414,7 @@ export class ListMode implements RenderMode {
       }
 
       this.layout.measure(this.lines)
+      this.scroll.resetMotion(this.layout.rows)
       for (const line of this.lines) {
         line.applyWords()
       }
@@ -472,8 +474,8 @@ export class ListMode implements RenderMode {
     this.host = host
     this.element = element
     this.content = content
-    this.layout = new ListLayout(content, host.requestFrame)
-    this.scroll = new ListScroll(element, host.requestUpdate)
+    this.layout = new ListLayout()
+    this.scroll = new ListScroll(element, content, host.requestUpdate, host.requestFrame)
     this.blur = new ListBlur(content)
     this.observer = new ResizeObserver(this.handleSizeChange)
     this.fonts = document.fonts
@@ -618,7 +620,7 @@ export class ListMode implements RenderMode {
       this.updateBlur()
     }
 
-    const animating = this.layout?.step(now) ?? false
+    const animating = this.scroll?.step(now) ?? false
     return { nextLyricTime: next, animating }
   }
 
@@ -642,7 +644,7 @@ export class ListMode implements RenderMode {
     this.observer?.disconnect()
     this.fonts?.removeEventListener('loadingdone', this.handleSizeChange)
     this.reducedMotion?.removeEventListener('change', this.handleMotionChange)
-    this.scroll?.dispose()
+    this.scroll?.dispose(this.layout?.rows)
     this.layout?.clear()
     this.timeline.replace([])
 
