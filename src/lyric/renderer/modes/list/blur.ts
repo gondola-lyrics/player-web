@@ -1,4 +1,4 @@
-import type { LineElement } from '@root/lyric/renderer/components/line'
+import type { LineElement, LineVisualStyle } from '@root/lyric/renderer/components/line'
 import type { ListModeConfigRequired } from './config'
 
 import { buildLineVariableKey } from '@root/lyric/renderer/style/css'
@@ -15,8 +15,10 @@ interface BlurOptions {
 }
 
 export class ListBlur {
+  private readonly stylePatch: LineVisualStyle = { blur: 0 }
   private duration?: number
   private easing?: string
+  private immediate?: boolean
 
   constructor(private readonly content: HTMLElement) {}
 
@@ -27,18 +29,18 @@ export class ListBlur {
     const defaults = DEFAULT.effect.blur
     const max = Number.isFinite(config.max) ? Math.max(0, config.max) : defaults.max
     const spread = Number.isFinite(config.spread) && config.spread > 0 ? config.spread : defaults.spread
-    const duration = options.immediate
-      ? 0
-      : Number.isFinite(config.animation.duration)
-        ? Math.max(0, config.animation.duration)
-        : defaults.animation.duration
+    const configuredDuration = Number.isFinite(config.animation.duration) ? Math.max(0, config.animation.duration) : defaults.animation.duration
+    const immediate = options.immediate || configuredDuration === 0
     const easing = config.animation.easing
 
     // Removing filter from the transition list also cancels an old transition whose target did not change.
-    this.content.toggleAttribute('blur-immediate', duration === 0)
-    if (duration !== this.duration) {
-      this.content.style.setProperty(BLUR_DURATION, `${duration}ms`)
-      this.duration = duration
+    if (immediate !== this.immediate) {
+      this.content.toggleAttribute('blur-immediate', immediate)
+      this.immediate = immediate
+    }
+    if (configuredDuration !== this.duration) {
+      this.content.style.setProperty(BLUR_DURATION, `${configuredDuration}ms`)
+      this.duration = configuredDuration
     }
     if (easing !== this.easing) {
       this.content.style.setProperty(BLUR_EASING, easing)
@@ -66,7 +68,8 @@ export class ListBlur {
       const distance = Math.min(index - previous, (focused[next] ?? Infinity) - index)
       const normalized = distance / spread
       const radius = focused.length > 0 ? max * (1 - Math.exp(-(normalized * normalized) / 2)) : 0
-      line.updateBlur(Math.min(max, Number(radius.toFixed(2))))
+      this.stylePatch.blur = Math.min(max, Number(radius.toFixed(2)))
+      line.updateStyle(this.stylePatch)
     }
   }
 }

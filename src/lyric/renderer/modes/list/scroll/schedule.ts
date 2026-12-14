@@ -23,6 +23,11 @@ export interface RowTimingPlan {
   scrolling: boolean
 
   /**
+   * Uses the dedicated manual-browsing transition duration without rewriting inherited container variables.
+   */
+  browse: boolean
+
+  /**
    * CSS transition duration in milliseconds, excluding the start delay.
    */
   duration: number
@@ -159,7 +164,8 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
   const { mode, transition, spring } = config.driver
 
   const scrolling = reason !== 'immediate' && isScrollMotionEnabled(config)
-  const configuredDuration = reason === 'browse' ? BROWSE_DURATION : transition.duration
+  const browse = scrolling && reason === 'browse'
+  const configuredDuration = browse ? BROWSE_DURATION : transition.duration
   const duration = scrolling && mode === 'transition' ? configuredDuration : 0
 
   const response = reason === 'browse' ? BROWSE_SPRING_RESPONSE : spring.response
@@ -173,6 +179,7 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
   const plan: RowTimingPlan = {
     animate: scrolling || delay > 0,
     scrolling,
+    browse,
     duration,
     easing: transition.easing,
     response,

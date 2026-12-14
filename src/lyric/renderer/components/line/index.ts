@@ -4,14 +4,56 @@ import type { ContentChanges, ContentDisplay, LineInteractions } from './content
 
 import { EnrichedLineType } from '@gondola-lyrics/model/enriched'
 
-import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/style/css'
+import { buildClassName } from '@root/lyric/renderer/style/css'
 
 import { LineContentElement } from './content'
 import { BackgroundElement } from './background'
 
-const BLUR_FILTER = buildLineVariableKey('line-blur-filter')
+export interface LineVisualStyle {
+  /**
+   * Vertical offset in CSS pixels applied via the independent `translate` property.
+   * Pass `null` to clear the inline offset.
+   */
+  translateY?: number | null
 
-export class LineElement {
+  /**
+   * Gaussian blur radius in CSS pixels applied via `filter`.
+   * Values at or below zero or `null` clear the inline filter.
+   */
+  blur?: number | null
+
+  /**
+   * Row-level opacity multiplier clamped to 0–1 and applied via `opacity`.
+   * Pass `null` to clear the inline opacity.
+   */
+  opacity?: number | null
+
+  /**
+   * Uniform row scale factor applied via the independent `scale` property.
+   * Pass `null` to clear the inline scale.
+   */
+  scale?: number | null
+
+  /**
+   * Inline `transition-delay` list matching the active mode's transition properties.
+   * Pass `null` to clear the inline override.
+   */
+  transitionDelay?: string | null
+}
+
+export interface LineStyleTarget {
+  /**
+   * Last vertical offset written through `updateStyle`, if any.
+   */
+  readonly renderedTranslateY: number | undefined
+
+  /**
+   * Applies a partial set of non-inherited visual styles directly to the row wrapper.
+   */
+  updateStyle(style: Readonly<LineVisualStyle>): void
+}
+
+export class LineElement implements LineStyleTarget {
   readonly element: HTMLDivElement
 
   private readonly main: LineContentElement
@@ -21,7 +63,11 @@ export class LineElement {
   private active?: boolean
   private played?: boolean
   private current?: boolean
+  private renderedY?: number
   private blur = 0
+  private opacity: number | null = null
+  private scale: number | null = null
+  private transitionDelay: string | null = null
 
   constructor(
     document: Document,
@@ -122,18 +168,60 @@ export class LineElement {
   }
 
   /**
-   * Updates the row filter only when its target radius changes, releasing it at zero.
+   * Last vertical offset written through `updateStyle`, if any.
    */
-  updateBlur(radius: number) {
-    if (radius === this.blur) {
-      return
+  get renderedTranslateY(): number | undefined {
+    return this.renderedY
+  }
+
+  /**
+   * Applies non-inherited row visual styles in one cached pass without invalidating descendant word styles.
+   */
+  updateStyle(style: Readonly<LineVisualStyle>) {
+    const inline = this.element.style
+
+    if (style.translateY !== undefined) {
+      if (style.translateY === null) {
+        if (this.renderedY !== undefined || inline.translate !== '') {
+          inline.translate = ''
+          this.renderedY = undefined
+        }
+      } else if (Number.isFinite(style.translateY) && style.translateY !== this.renderedY) {
+        inline.translate = `0 ${style.translateY}px`
+        this.renderedY = style.translateY
+      }
     }
 
-    this.blur = radius
-    if (radius > 0) {
-      this.element.style.setProperty(BLUR_FILTER, `blur(${radius}px)`)
-    } else {
-      this.element.style.removeProperty(BLUR_FILTER)
+    if (style.blur !== undefined) {
+      const next = style.blur === null || !Number.isFinite(style.blur) || style.blur <= 0 ? 0 : style.blur
+      if (next !== this.blur) {
+        this.blur = next
+        inline.filter = next > 0 ? `blur(${next}px)` : ''
+      }
+    }
+
+    if (style.opacity !== undefined) {
+      const next = style.opacity === null || !Number.isFinite(style.opacity) ? null : Math.min(1, Math.max(0, style.opacity))
+      if (next !== this.opacity) {
+        this.opacity = next
+        inline.opacity = next === null ? '' : String(next)
+      }
+    }
+
+    if (style.scale !== undefined) {
+      const next = style.scale === null || !Number.isFinite(style.scale) ? null : Math.max(0, style.scale)
+      if (next !== this.scale) {
+        this.scale = next
+        inline.scale = next === null ? '' : String(next)
+      }
+    }
+
+    if (style.transitionDelay !== undefined) {
+      const next = style.transitionDelay || null
+      if (next !== this.transitionDelay) {
+        this.transitionDelay = next
+        inline.transitionDelay = next ?? ''
+      }
     }
   }
 

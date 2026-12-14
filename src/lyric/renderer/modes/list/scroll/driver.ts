@@ -1,3 +1,4 @@
+import type { LineStyleTarget, LineVisualStyle } from '@root/lyric/renderer/components/line'
 import type { ListScrollConfigRequired, ListScrollDriverMode } from './config'
 import type { RowTimingPlan } from './schedule'
 
@@ -7,14 +8,19 @@ import { SpringChannel } from './spring'
 
 const SCROLL_EASING = buildRootVariableKey('scroll-easing')
 const LINE_ANIMATION_DURATION = buildLineVariableKey('line-animation-duration')
-const LINE_ANIMATION_DELAY = buildLineVariableKey('line-animation-delay')
 const MAX_STEP_SECONDS = 0.1
+const PIXEL_VALUE_PATTERN = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(?:px)?$/i
 
 export interface LayoutRow {
   /**
    * Wrapper moved as a unit with its background vocals and annotations.
    */
   readonly element: HTMLElement
+
+  /**
+   * Visual style target for applying non-inherited inline styles to this row.
+   */
+  readonly style: LineStyleTarget
 
   /**
    * Row start in CSS pixels within the arranged list, before the viewport offset.
@@ -69,18 +75,6 @@ export interface ListMotionDriver {
   clear(rows: readonly LayoutRow[]): void
 }
 
-interface TransitionRowState {
-  /**
-   * Last transform target in CSS pixels, cached to avoid redundant writes.
-   */
-  renderedY?: number
-
-  /**
-   * Last inline delay in milliseconds; undefined means the row inherits the container delay.
-   */
-  appliedDelay?: number
-}
-
 interface SpringRowState {
   /**
    * Wrapper moved as a unit with its background vocals and annotations.
@@ -88,145 +82,141 @@ interface SpringRowState {
   element: HTMLElement
 
   /**
+   * Visual style target for applying non-inherited inline styles to this row.
+   */
+  style: LineStyleTarget
+
+  /**
    * Per-row analytic spring and single-slot delayed target channel.
    */
   channel: SpringChannel
-
-  /**
-   * Last transform position in CSS pixels, cached to avoid redundant writes.
-   */
-  renderedY?: number
 }
 
-const parseTranslateY = (transform: string): number | undefined => {
-  if (!transform || transform === 'none') {
+const formatTranslateDelay = (delay: number): string | null => {
+  // Keep filter blur transitions immediate while delaying only the row's translate transition.
+  return delay > 0 ? `${delay}ms, 0ms` : null
+}
+
+const parseTranslateY = (value: string): number | undefined => {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === 'none') {
     return 0
   }
 
-  const matrix3d = /^matrix3d\((.+)\)$/.exec(transform)
-  if (matrix3d) {
-    const values = matrix3d[1]!.split(',')
-    const y = Number(values[13])
-    return Number.isFinite(y) ? y : undefined
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 1) {
+    return PIXEL_VALUE_PATTERN.test(parts[0]!) ? 0 : undefined
   }
 
-  const matrix = /^matrix\((.+)\)$/.exec(transform)
-  if (matrix) {
-    const values = matrix[1]!.split(',')
-    const y = Number(values[5])
-    return Number.isFinite(y) ? y : undefined
+  const rawY = parts[1]
+  if (!rawY) {
+    return undefined
   }
 
-  const translateY = /^translateY\((.+?)(?:px)?\)$/.exec(transform)
-  if (translateY) {
-    const y = Number(translateY[1])
-    return Number.isFinite(y) ? y : undefined
+  const match = PIXEL_VALUE_PATTERN.exec(rawY)
+  if (!match) {
+    return undefined
   }
 
-  return undefined
+  const y = Number(match[1])
+  return Number.isFinite(y) ? y : undefined
 }
 
 /**
- * Drives row vertical positions via CSS `transform` transitions and per-row delay variables.
+ * Drives row vertical positions via CSS `translate` transitions and non-inherited per-row inline delays.
  */
 export class TransitionDriver implements ListMotionDriver {
   readonly mode = 'transition' as const
 
-  private readonly states = new Map<HTMLElement, TransitionRowState>()
+  private readonly motionPatch: LineVisualStyle = { translateY: 0, transitionDelay: null }
+  private readonly translatePatch: LineVisualStyle = { translateY: 0 }
+  private readonly delayPatch: LineVisualStyle = { transitionDelay: null }
+
+  private animatable?: boolean
+  private browsing?: boolean
+  private easing?: string
+  private duration?: number
 
   constructor(private readonly content: HTMLElement) {}
 
-  private getState(element: HTMLElement): TransitionRowState {
-    let state = this.states.get(element)
-    if (!state) {
-      state = {}
-      this.states.set(element, state)
+  private setAnimatable(animatable: boolean) {
+    if (animatable !== this.animatable) {
+      this.content.toggleAttribute('animatable', animatable)
+      this.animatable = animatable
     }
-
-    return state
   }
 
-  private updateAnimation(plan: RowTimingPlan) {
-    this.content.toggleAttribute('animatable', plan.animate)
+  private setBrowsing(browsing: boolean) {
+    if (browsing !== this.browsing) {
+      this.content.toggleAttribute('browse', browsing)
+      this.browsing = browsing
+    }
+  }
+
+  private updateAnimation(config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
+    this.setAnimatable(plan.animate)
+    this.setBrowsing(plan.animate && plan.browse)
     if (!plan.animate) {
       return
     }
 
-    this.content.style.setProperty(SCROLL_EASING, plan.easing)
-    this.content.style.setProperty(LINE_ANIMATION_DURATION, `${plan.duration}ms`)
-    this.content.style.setProperty(LINE_ANIMATION_DELAY, `${plan.delay}ms`)
+    const configuredDuration = plan.scrolling ? config.driver.transition.duration : 0
+    if (configuredDuration !== this.duration) {
+      this.content.style.setProperty(LINE_ANIMATION_DURATION, `${configuredDuration}ms`)
+      this.duration = configuredDuration
+    }
+    if (plan.easing !== this.easing) {
+      this.content.style.setProperty(SCROLL_EASING, plan.easing)
+      this.easing = plan.easing
+    }
   }
 
-  private updateRowDelay(element: HTMLElement, delay?: number) {
-    const state = this.getState(element)
-    if (state.appliedDelay === delay) {
-      return
-    }
-
-    if (delay === undefined) {
-      element.style.removeProperty(LINE_ANIMATION_DELAY)
-    } else {
-      element.style.setProperty(LINE_ANIMATION_DELAY, `${delay}ms`)
-    }
-
-    state.appliedDelay = delay
-  }
-
-  private clearRowDelays(rows: readonly LayoutRow[]) {
+  private applyRowDelay(rows: readonly LayoutRow[], delay: number) {
+    this.delayPatch.transitionDelay = formatTranslateDelay(delay)
     for (const row of rows) {
-      this.updateRowDelay(row.element)
-    }
-  }
-
-  private writeOffset(rows: readonly LayoutRow[], offset: number) {
-    for (const row of rows) {
-      const state = this.getState(row.element)
-      const y = row.top + offset
-      if (y !== state.renderedY) {
-        row.element.style.transform = `translateY(${y}px)`
-        state.renderedY = y
-      }
+      row.style.updateStyle(this.delayPatch)
     }
   }
 
   snap(rows: readonly LayoutRow[], offset: number) {
-    this.content.removeAttribute('animatable')
-    this.clearRowDelays(rows)
-    this.writeOffset(rows, offset)
+    this.setAnimatable(false)
+    this.setBrowsing(false)
+    this.motionPatch.transitionDelay = null
+
+    for (const row of rows) {
+      this.motionPatch.translateY = row.top + offset
+      row.style.updateStyle(this.motionPatch)
+    }
   }
 
-  apply(rows: readonly LayoutRow[], offset: number, _config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
-    this.updateAnimation(plan)
+  apply(rows: readonly LayoutRow[], offset: number, config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
+    this.updateAnimation(config, plan)
 
     for (const [rowIndex, row] of rows.entries()) {
-      const delay = plan.rowDelays?.[rowIndex]
-      this.updateRowDelay(row.element, delay === plan.delay ? undefined : delay)
+      const delay = plan.rowDelays ? plan.rowDelays[rowIndex]! : plan.delay
+      this.motionPatch.translateY = row.top + offset
+      this.motionPatch.transitionDelay = formatTranslateDelay(delay)
+      row.style.updateStyle(this.motionPatch)
     }
-
-    this.writeOffset(rows, offset)
   }
 
   syncConfig(rows: readonly LayoutRow[], config: ListScrollConfigRequired['animation'], plan: RowTimingPlan) {
-    this.updateAnimation(plan)
+    this.updateAnimation(config, plan)
     if (!plan.scrolling || config.schedule.mode === 'uniform') {
-      this.clearRowDelays(rows)
+      this.applyRowDelay(rows, plan.delay)
     }
   }
 
   freeze(rows: readonly LayoutRow[]) {
-    const view = this.content.ownerDocument.defaultView
-    if (!view) {
-      return
-    }
+    const positions = this.readPositions(rows)
 
-    const transforms = rows.map((row) => view.getComputedStyle(row.element).transform)
-
-    this.content.removeAttribute('animatable')
-    this.clearRowDelays(rows)
+    this.setAnimatable(false)
+    this.setBrowsing(false)
+    this.motionPatch.transitionDelay = null
 
     for (const [index, row] of rows.entries()) {
-      row.element.style.transform = transforms[index]!
-      this.getState(row.element).renderedY = undefined
+      this.motionPatch.translateY = positions[index] ?? null
+      row.style.updateStyle(this.motionPatch)
     }
 
     // Commit the frozen positions so unchanged targets can start new transitions with only background clearance.
@@ -240,17 +230,17 @@ export class TransitionDriver implements ListMotionDriver {
   readPositions(rows: readonly LayoutRow[]): (number | undefined)[] {
     const view = this.content.ownerDocument.defaultView
     if (!view) {
-      return rows.map((row) => this.states.get(row.element)?.renderedY)
+      return rows.map((row) => row.style.renderedTranslateY)
     }
 
     return rows.map((row) => {
-      const state = this.states.get(row.element)
-      if (!row.element.style.transform && state?.renderedY === undefined) {
+      const rendered = row.style.renderedTranslateY
+      if (!row.element.style.translate && rendered === undefined) {
         return undefined
       }
 
-      const parsed = parseTranslateY(view.getComputedStyle(row.element).transform)
-      return parsed ?? state?.renderedY
+      const parsed = parseTranslateY(view.getComputedStyle(row.element).translate)
+      return parsed ?? rendered
     })
   }
 
@@ -262,24 +252,25 @@ export class TransitionDriver implements ListMotionDriver {
         continue
       }
 
-      row.element.style.transform = `translateY(${y}px)`
-      this.getState(row.element).renderedY = y
+      this.translatePatch.translateY = y
+      row.style.updateStyle(this.translatePatch)
       seeded = true
     }
 
     if (seeded) {
-      // Flush the starting transforms before enabling CSS transitions so mid-flight rows animate cleanly.
+      // Flush the starting offsets before enabling CSS transitions so mid-flight rows animate cleanly.
       void this.content.offsetHeight
     }
   }
 
   clear(rows: readonly LayoutRow[]) {
-    this.content.removeAttribute('animatable')
+    this.setAnimatable(false)
+    this.setBrowsing(false)
     this.content.style.removeProperty(SCROLL_EASING)
     this.content.style.removeProperty(LINE_ANIMATION_DURATION)
-    this.content.style.removeProperty(LINE_ANIMATION_DELAY)
-    this.clearRowDelays(rows)
-    this.states.clear()
+    this.easing = undefined
+    this.duration = undefined
+    this.applyRowDelay(rows, 0)
   }
 }
 
@@ -289,6 +280,7 @@ export class TransitionDriver implements ListMotionDriver {
 export class SpringDriver implements ListMotionDriver {
   readonly mode = 'spring' as const
 
+  private readonly translatePatch: LineVisualStyle = { translateY: 0 }
   private rows: SpringRowState[] = []
   private lastTime?: number
   private active = false
@@ -303,11 +295,8 @@ export class SpringDriver implements ListMotionDriver {
   }
 
   private writePosition(state: SpringRowState) {
-    const y = state.channel.position
-    if (state.renderedY !== y) {
-      state.element.style.transform = `translateY(${y}px)`
-      state.renderedY = y
-    }
+    this.translatePatch.translateY = state.channel.position
+    state.style.updateStyle(this.translatePatch)
   }
 
   private syncRows(rows: readonly LayoutRow[], fallbackOffset?: number) {
@@ -329,6 +318,7 @@ export class SpringDriver implements ListMotionDriver {
       const initial = fallbackOffset !== undefined ? row.top + fallbackOffset : 0
       return {
         element: row.element,
+        style: row.style,
         channel: new SpringChannel(initial),
       }
     })
@@ -478,6 +468,7 @@ export class SpringDriver implements ListMotionDriver {
 
       const state: SpringRowState = {
         element: row.element,
+        style: row.style,
         channel: new SpringChannel(seeded),
       }
       this.writePosition(state)

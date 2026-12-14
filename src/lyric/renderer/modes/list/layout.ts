@@ -1,10 +1,15 @@
-import type { LineElement } from '@root/lyric/renderer/components/line'
+import type { LineElement, LineStyleTarget } from '@root/lyric/renderer/components/line'
 
 export interface ArrangedRow {
   /**
    * Wrapper moved as a unit with its background vocals and annotations.
    */
   readonly element: HTMLElement
+
+  /**
+   * Visual style target for applying non-inherited inline styles to this row.
+   */
+  readonly style: LineStyleTarget
 
   /**
    * Row start in CSS pixels within the arranged list, before the viewport offset.
@@ -27,6 +32,11 @@ interface RowGeometry {
    * Wrapper moved as a unit with its background vocals and annotations.
    */
   element: HTMLElement
+
+  /**
+   * Visual style target for applying non-inherited inline styles to this row.
+   */
+  style: LineStyleTarget
 
   /**
    * Natural height in CSS pixels with all background space included.
@@ -91,6 +101,7 @@ export class ListLayout {
       return {
         line,
         element: line.element,
+        style: line,
         ...line.measure(),
         top: 0,
         anchor: 0,

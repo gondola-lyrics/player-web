@@ -16,7 +16,6 @@
     position: absolute;
     inset-block-start: 0;
     inset-inline: 24px;
-    filter: build-line-variable('line-blur-filter', none);
     transition: none;
   }
 
@@ -37,17 +36,20 @@
 
     &[animatable] > .#{build-class-name('wrapper')} {
       transition:
-        transform build-line-variable('line-animation-duration', 0ms) build-root-variable('scroll-easing', ease)
-          build-line-variable('line-animation-delay', 0ms),
+        translate build-line-variable('line-animation-duration', 0ms) build-root-variable('scroll-easing', ease),
         filter build-line-variable('line-blur-duration', 0ms) build-line-variable('line-blur-easing', ease);
     }
 
+    &[animatable][browse] > .#{build-class-name('wrapper')} {
+      transition-duration: 200ms, build-line-variable('line-blur-duration', 0ms);
+    }
+
     &[blur-immediate] > .#{build-class-name('wrapper')} {
-      transition: none;
+      transition-property: none;
     }
 
     &[animatable][blur-immediate] > .#{build-class-name('wrapper')} {
-      transition-property: transform;
+      transition-property: translate;
     }
   }
 }
