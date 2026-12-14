@@ -39,6 +39,11 @@ export interface LineVisualStyle {
    * Pass `null` to clear the inline override.
    */
   transitionDelay?: string | null
+
+  /**
+   * Hints GPU layer promotion while time-driven JS motion updates `translate` each frame.
+   */
+  promoting?: boolean
 }
 
 export interface LineStyleTarget {
@@ -68,6 +73,7 @@ export class LineElement implements LineStyleTarget {
   private opacity: number | null = null
   private scale: number | null = null
   private transitionDelay: string | null = null
+  private promoting = false
 
   constructor(
     document: Document,
@@ -137,6 +143,13 @@ export class LineElement implements LineStyleTarget {
    */
   get timeCues(): TimeCue[] {
     return [...this.cues, ...this.main.timeCues, ...this.backgrounds.flatMap((background) => background.timeCues)]
+  }
+
+  /**
+   * Whether the main text source itself is currently highlighted.
+   */
+  get isMainActive(): boolean {
+    return this.main.isActive
   }
 
   /**
@@ -222,6 +235,11 @@ export class LineElement implements LineStyleTarget {
         this.transitionDelay = next
         inline.transitionDelay = next ?? ''
       }
+    }
+
+    if (style.promoting !== undefined && style.promoting !== this.promoting) {
+      this.promoting = style.promoting
+      inline.willChange = style.promoting ? 'translate' : ''
     }
   }
 

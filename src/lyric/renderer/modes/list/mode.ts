@@ -57,7 +57,9 @@ export class ListMode implements RenderMode {
   private positionsDirty = true
   private positionDelay = 0
   private backgroundsDirty = true
+  private timeBackgroundsDirty = false
   private blurDirty = true
+  private timeBlurDirty = false
   private lineStateDirty = true
 
   private viewportHeight = 0
@@ -100,6 +102,14 @@ export class ListMode implements RenderMode {
     }
     this.blurDirty = true
     this.backgroundsDirty = true
+
+    // Wait for the player's active-lines update when a new main line starts ahead of it so expansion and follow scroll commit together.
+    const deferUntilPlayerSync =
+      this.following && !this.browsing && this.host?.player.currentPlaying === true && !this.activeIndexes.has(index) && line?.isMainActive === true
+    if (!deferUntilPlayerSync) {
+      this.timeBackgroundsDirty = true
+      this.timeBlurDirty = true
+    }
   }
 
   private handleMotionChange = () => {
@@ -162,7 +172,9 @@ export class ListMode implements RenderMode {
     this.showAllBackgrounds = undefined
     this.lineStateDirty = true
     this.backgroundsDirty = true
+    this.timeBackgroundsDirty = false
     this.blurDirty = true
+    this.timeBlurDirty = false
     this.layoutDirty = true
   }
 
@@ -349,6 +361,7 @@ export class ListMode implements RenderMode {
     }
     this.showAllBackgrounds = showAll
     this.backgroundsDirty = false
+    this.timeBackgroundsDirty = false
   }
 
   private resolvePositionReason(wasBrowsing: boolean, previousAnchor: number): ListLayoutReason {
@@ -442,6 +455,7 @@ export class ListMode implements RenderMode {
       immediate,
     })
     this.blurDirty = false
+    this.timeBlurDirty = false
   }
 
   /**
@@ -492,7 +506,9 @@ export class ListMode implements RenderMode {
     this.positionsDirty = true
     this.positionDelay = 0
     this.backgroundsDirty = true
+    this.timeBackgroundsDirty = false
     this.blurDirty = true
+    this.timeBlurDirty = false
     this.lineStateDirty = true
     this.duet = undefined
     this.viewportHeight = 0
@@ -609,14 +625,14 @@ export class ListMode implements RenderMode {
     }
 
     const next = this.timeline.updateTime(lyricTime, this.host.player.currentPlaying)
-    if (this.backgroundsDirty) {
+    if (this.timeBackgroundsDirty) {
       this.updateBackgrounds()
       if (this.positionsDirty) {
         this.positionLines('background')
       }
     }
 
-    if (this.blurDirty) {
+    if (this.timeBlurDirty) {
       this.updateBlur()
     }
 

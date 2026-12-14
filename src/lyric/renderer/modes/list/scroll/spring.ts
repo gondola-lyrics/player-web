@@ -323,6 +323,15 @@ export class SpringChannel {
       return
     }
 
+    if (!this.spring.isSettled) {
+      const targetDelta = target - this.spring.position
+      const currentDelta = this.spring.target - this.spring.position
+      if (targetDelta * currentDelta < 0 || targetDelta * this.spring.velocity < 0) {
+        // Halt motion heading away from the queued target so stagger delays do not amplify opposite-direction drift.
+        this.spring.jumpToTarget(this.spring.position)
+      }
+    }
+
     this.pending = {
       target,
       delay: delaySeconds,

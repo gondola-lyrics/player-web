@@ -280,7 +280,8 @@ export class TransitionDriver implements ListMotionDriver {
 export class SpringDriver implements ListMotionDriver {
   readonly mode = 'spring' as const
 
-  private readonly translatePatch: LineVisualStyle = { translateY: 0 }
+  private readonly translatePatch: LineVisualStyle = { translateY: 0, promoting: false }
+  private readonly clearPromotePatch: LineVisualStyle = { promoting: false }
   private rows: SpringRowState[] = []
   private lastTime?: number
   private active = false
@@ -296,6 +297,7 @@ export class SpringDriver implements ListMotionDriver {
 
   private writePosition(state: SpringRowState) {
     this.translatePatch.translateY = state.channel.position
+    this.translatePatch.promoting = state.channel.isActive
     state.style.updateStyle(this.translatePatch)
   }
 
@@ -479,7 +481,11 @@ export class SpringDriver implements ListMotionDriver {
     this.lastTime = undefined
   }
 
-  clear() {
+  clear(rows: readonly LayoutRow[]) {
+    for (const row of rows) {
+      row.style.updateStyle(this.clearPromotePatch)
+    }
+
     this.rows = []
     this.active = false
     this.lastTime = undefined
