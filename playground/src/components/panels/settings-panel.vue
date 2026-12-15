@@ -12,6 +12,7 @@ import ContentOrder from '../content-order.vue'
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
 type ListScrollDriverMode = ListMode['config']['current']['scroll']['animation']['driver']['mode']
 type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
+type ListScrollCascadeOrigin = ListMode['config']['current']['scroll']['animation']['schedule']['cascade']['origin']
 type SpringAdaptiveNumberField = 'minGap' | 'maxGap' | 'minResponse' | 'maxResponse' | 'minDampingRatio' | 'maxDampingRatio'
 
 const props = defineProps<{
@@ -117,6 +118,25 @@ const scrollSchedule = computed(() => {
 const scrollStagger = computed(() => {
   const mode = scrollScheduleMode.value
   return mode === 'uniform' ? undefined : scrollAnimation.value.schedule[mode]
+})
+
+const scrollCascade = computed(() => {
+  return scrollScheduleMode.value === 'cascade' ? scrollAnimation.value.schedule.cascade : undefined
+})
+
+const scrollCascadeOrigin = computed<ListScrollCascadeOrigin>(() => {
+  return scrollAnimation.value.schedule.cascade.origin === 'viewport' ? 'viewport' : 'anchor'
+})
+
+const scrollCascadeOrigins = computed(() => {
+  return [
+    { value: 'anchor', label: props.i18n.t('settings.scrollAnimation.cascadeAnchor') },
+    { value: 'viewport', label: props.i18n.t('settings.scrollAnimation.cascadeViewport') },
+  ]
+})
+
+const scrollRangeDisabled = computed(() => {
+  return !scrollAnimation.value.enabled || (scrollCascade.value !== undefined && !scrollCascade.value.bounded)
 })
 
 const scrollSchedules = computed(() => {
@@ -386,6 +406,16 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
   if (mode !== 'uniform' && isFiniteNumber(value)) {
     scrollAnimationConfig.value.merge(`schedule.${mode}.${field}`, value)
   }
+}
+
+const updateScrollCascadeOrigin = (value: unknown) => {
+  if (value === 'anchor' || value === 'viewport') {
+    scrollAnimationConfig.value.merge('schedule.cascade.origin', value)
+  }
+}
+
+const updateScrollCascadeBounded = (bounded: boolean) => {
+  scrollAnimationConfig.value.merge('schedule.cascade.bounded', bounded)
 }
 </script>
 
@@ -863,11 +893,43 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
           </NFormItem>
 
           <template v-if="scrollStagger">
+            <template v-if="scrollCascade">
+              <NFormItem :label="i18n.t('settings.scrollAnimation.cascadeOrigin')">
+                <div class="full-width">
+                  <NSelect
+                    :value="scrollCascadeOrigin"
+                    :options="scrollCascadeOrigins"
+                    :disabled="!scrollAnimation.enabled"
+                    :aria-label="i18n.t('settings.scrollAnimation.cascadeOrigin')"
+                    @update:value="updateScrollCascadeOrigin"
+                  />
+                  <div class="field-hint">
+                    {{
+                      i18n.t(
+                        scrollCascadeOrigin === 'viewport'
+                          ? 'settings.scrollAnimation.cascadeViewportHint'
+                          : 'settings.scrollAnimation.cascadeAnchorHint',
+                      )
+                    }}
+                  </div>
+                </div>
+              </NFormItem>
+
+              <NFormItem :label="i18n.t('settings.scrollAnimation.cascadeBounded')">
+                <NSwitch
+                  :value="scrollCascade.bounded"
+                  :disabled="!scrollAnimation.enabled"
+                  :aria-label="i18n.t('settings.scrollAnimation.cascadeBounded')"
+                  @update:value="updateScrollCascadeBounded"
+                />
+              </NFormItem>
+            </template>
+
             <div class="field-pair">
               <NFormItem :label="i18n.t('settings.scrollAnimation.range')">
                 <NInputNumber
                   :value="scrollStagger.range"
-                  :disabled="!scrollAnimation.enabled"
+                  :disabled="scrollRangeDisabled"
                   :min="0"
                   :precision="0"
                   :aria-label="i18n.t('settings.scrollAnimation.range')"
@@ -886,7 +948,13 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
                 />
               </NFormItem>
             </div>
-            <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.staggerHint') }}</div>
+            <div class="field-hint reset-hint">
+              {{
+                i18n.t(
+                  scrollCascade && !scrollCascade.bounded ? 'settings.scrollAnimation.cascadeUnboundedHint' : 'settings.scrollAnimation.staggerHint',
+                )
+              }}
+            </div>
           </template>
         </div>
 
