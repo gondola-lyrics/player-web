@@ -16,6 +16,7 @@ export type {
   ListScrollResumeConfig,
   ListScrollScheduleConfig,
   ListScrollScheduleMode,
+  ListScrollSpringAdaptiveConfig,
   ListScrollSpringConfig,
   ListScrollStaggerScheduleConfig,
   ListScrollTransitionConfig,

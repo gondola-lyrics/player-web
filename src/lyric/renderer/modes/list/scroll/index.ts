@@ -1,13 +1,13 @@
 import type { ListScrollConfigRequired, ListScrollDriverMode } from './config'
 import type { LayoutRow, ListMotionDriver } from './driver'
-import type { ListLayoutReason } from './schedule'
+import type { ListLayoutReason, ScrollRowTiming } from './schedule'
 
 import { DEFAULT } from './config'
 import { createListMotionDriver } from './driver'
 import { ScrollInput } from './input'
 import { createRowTimingPlan, isScrollMotionEnabled, resolveScrollAnimation } from './schedule'
 
-export type { ListLayoutReason } from './schedule'
+export type { ListLayoutReason, ScrollRowTiming } from './schedule'
 export type {
   ListScrollAnimationConfig,
   ListScrollConfig,
@@ -17,6 +17,7 @@ export type {
   ListScrollResumeConfig,
   ListScrollScheduleConfig,
   ListScrollScheduleMode,
+  ListScrollSpringAdaptiveConfig,
   ListScrollSpringConfig,
   ListScrollStaggerScheduleConfig,
   ListScrollTransitionConfig,
@@ -62,6 +63,11 @@ export interface ScrollPositionOptions {
    * New background fade wait in milliseconds; extends the pending deadline without shortening it.
    */
   delay: number
+
+  /**
+   * Cached per-row timing boundaries in milliseconds used for adaptive spring mapping.
+   */
+  timings?: readonly ScrollRowTiming[]
 }
 
 /**
@@ -207,6 +213,7 @@ export class ListScroll {
       previousAnchor: targetUnchanged ? index : previousAnchor,
       rowCount: rows.length,
       backgroundDelay,
+      timings: options.timings,
     })
 
     if (stationary) {

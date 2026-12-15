@@ -2,7 +2,7 @@ import type { EnrichedLine, EnrichedLineBackground } from '@gondola-lyrics/model
 import type { RenderChanges, RenderFrameResult, RenderHost, RenderMode } from '@root/lyric/renderer/types'
 import type { ListModeConfig, ListModeConfigKeys, ListModeConfigManager, ListModeConfigRequired } from './config'
 import type { ListModeEventMap } from './events'
-import type { ListLayoutReason } from './scroll'
+import type { ListLayoutReason, ScrollRowTiming } from './scroll'
 
 import { TimingLevel } from '@gondola-lyrics/model/common'
 
@@ -45,6 +45,7 @@ export class ListMode implements RenderMode {
   private reducedMotion?: MediaQueryList
 
   private lines: LineElement[] = []
+  private lineTimings: readonly ScrollRowTiming[] = []
   private duet?: ListModeConfigRequired['layout']['duet']
   private pendingConfigChanges = new Set<ListModeConfigKeys>()
   private activeIndexes = new Set<number>()
@@ -158,6 +159,9 @@ export class ListMode implements RenderMode {
         },
         this.handleActiveChange,
       )
+    })
+    this.lineTimings = player.currentInfo.lines.map((line) => {
+      return { start: line.time?.start, end: line.time?.end }
     })
     this.content.replaceChildren(...this.lines.map((line) => line.element))
     this.duet = undefined
@@ -396,6 +400,7 @@ export class ListMode implements RenderMode {
       follow: this.following,
       reason: this.reducedMotion?.matches ? 'immediate' : reason,
       delay: this.positionDelay,
+      timings: this.lineTimings,
     })
     this.positionDelay = 0
   }
@@ -669,6 +674,7 @@ export class ListMode implements RenderMode {
     }
 
     this.lines = []
+    this.lineTimings = []
     this.element?.remove()
 
     this.host = undefined

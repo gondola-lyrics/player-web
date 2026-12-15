@@ -24,11 +24,69 @@ export interface ListScrollTransitionConfig {
 }
 
 /**
+ * Maps line-to-line silence gaps (`current.start - previous.end`) onto spring response and damping ranges.
+ * Shorter gaps use a faster, tighter spring while longer gaps use a slower, softer spring.
+ */
+export interface ListScrollSpringAdaptiveConfig {
+  /**
+   * Uses fixed `spring.response` and `spring.dampingRatio` when disabled.
+   *
+   * @default false
+   */
+  enabled?: boolean
+
+  /**
+   * Lower gap bound in milliseconds mapped to `minResponse` and `maxDampingRatio`.
+   * Negative values clamp to zero and non-finite values use the default.
+   *
+   * @default 200
+   */
+  minGap?: number
+
+  /**
+   * Upper gap bound in milliseconds mapped to `maxResponse` and `minDampingRatio`.
+   * When less than or equal to `minGap`, mapping stays at the lower bound.
+   *
+   * @default 750
+   */
+  maxGap?: number
+
+  /**
+   * Response period in milliseconds for short gaps, clamped to at least 10 ms.
+   *
+   * @default 480
+   */
+  minResponse?: number
+
+  /**
+   * Response period in milliseconds for long gaps, clamped to at least 10 ms.
+   *
+   * @default 750
+   */
+  maxResponse?: number
+
+  /**
+   * Damping ratio for long gaps, clamped to at least 0.1.
+   *
+   * @default 0.78
+   */
+  minDampingRatio?: number
+
+  /**
+   * Damping ratio for short gaps, clamped to at least 0.1.
+   *
+   * @default 0.9
+   */
+  maxDampingRatio?: number
+}
+
+/**
  * Analytic spring motion shared by all rows, independently of their start times.
  */
 export interface ListScrollSpringConfig {
   /**
    * Natural response period in milliseconds; non-finite values use the default and values clamp to at least 10 ms.
+   * Used when adaptive mapping is disabled, timing is unavailable, or motion is not automatic following.
    * Manual browsing uses a tighter response while spring motion is enabled.
    *
    * @default 550
@@ -42,6 +100,11 @@ export interface ListScrollSpringConfig {
    * @default 0.85
    */
   dampingRatio?: number
+
+  /**
+   * Adapts spring response and damping to the silence gap before the target row during automatic following.
+   */
+  adaptive?: ListScrollSpringAdaptiveConfig
 }
 
 /**
@@ -206,7 +269,19 @@ export const DEFAULT: ListScrollConfigRequired = Object.freeze({
     driver: Object.freeze({
       mode: 'transition',
       transition: Object.freeze({ duration: 500, easing: 'ease' }),
-      spring: Object.freeze({ response: 550, dampingRatio: 0.85 }),
+      spring: Object.freeze({
+        response: 550,
+        dampingRatio: 0.85,
+        adaptive: Object.freeze({
+          enabled: false,
+          minGap: 200,
+          maxGap: 750,
+          minResponse: 480,
+          maxResponse: 750,
+          minDampingRatio: 0.78,
+          maxDampingRatio: 0.9,
+        }),
+      }),
     }),
     schedule: Object.freeze({
       mode: 'uniform',

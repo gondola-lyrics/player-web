@@ -1,4 +1,4 @@
-import type { ListScrollAnimationConfig, ListScrollConfigRequired, ListScrollStaggerScheduleConfig } from './config'
+import type { ListScrollAnimationConfig, ListScrollConfigRequired, ListScrollSpringAdaptiveConfig, ListScrollStaggerScheduleConfig } from './config'
 
 import { DEFAULT } from './config'
 
@@ -10,6 +10,30 @@ export const MIN_SPRING_RESPONSE = 10
 export const MIN_SPRING_DAMPING_RATIO = 0.1
 
 export type ListLayoutReason = 'follow' | 'browse' | 'resume' | 'background' | 'immediate'
+
+export interface ScrollRowTiming {
+  /**
+   * Line start time in milliseconds, when available.
+   */
+  readonly start?: number
+
+  /**
+   * Line end time in milliseconds, when available.
+   */
+  readonly end?: number
+}
+
+export interface SpringProfile {
+  /**
+   * Analytic spring natural response period in milliseconds.
+   */
+  readonly response: number
+
+  /**
+   * Analytic spring damping ratio.
+   */
+  readonly dampingRatio: number
+}
 
 export interface RowTimingPlan {
   /**
@@ -84,6 +108,11 @@ interface RowTimingOptions {
    * Remaining background fade wait in milliseconds, ignored for immediate positioning.
    */
   backgroundDelay: number
+
+  /**
+   * Cached per-row timing boundaries in milliseconds for adaptive spring mapping.
+   */
+  timings?: readonly ScrollRowTiming[]
 }
 
 const nonNegative = (value: number | undefined, fallback: number): number => {
@@ -102,6 +131,52 @@ const resolveStaggerSchedule = (
     delay: nonNegative(config?.delay, defaults.delay),
     range: Math.floor(nonNegative(config?.range, defaults.range)),
     step: nonNegative(config?.step, defaults.step),
+  }
+}
+
+const resolveSpringAdaptive = (
+  config: ListScrollSpringAdaptiveConfig | undefined,
+  defaults: Required<ListScrollSpringAdaptiveConfig>,
+): Required<ListScrollSpringAdaptiveConfig> => {
+  return {
+    enabled: config?.enabled ?? defaults.enabled,
+    minGap: nonNegative(config?.minGap, defaults.minGap),
+    maxGap: nonNegative(config?.maxGap, defaults.maxGap),
+    minResponse: positiveFloor(config?.minResponse, defaults.minResponse, MIN_SPRING_RESPONSE),
+    maxResponse: positiveFloor(config?.maxResponse, defaults.maxResponse, MIN_SPRING_RESPONSE),
+    minDampingRatio: positiveFloor(config?.minDampingRatio, defaults.minDampingRatio, MIN_SPRING_DAMPING_RATIO),
+    maxDampingRatio: positiveFloor(config?.maxDampingRatio, defaults.maxDampingRatio, MIN_SPRING_DAMPING_RATIO),
+  }
+}
+
+/**
+ * Resolves the effective spring response and damping ratio for an automatic follow transition to `anchor`.
+ * Falls back to fixed spring parameters when adaptive mapping is disabled or gap boundaries are unavailable.
+ */
+export const resolveSpringProfile = (
+  spring: ListScrollConfigRequired['animation']['driver']['spring'],
+  timings: readonly ScrollRowTiming[] | undefined,
+  anchor: number,
+): SpringProfile => {
+  const adaptive = spring.adaptive
+  if (!adaptive.enabled || !timings || anchor <= 0) {
+    return { response: spring.response, dampingRatio: spring.dampingRatio }
+  }
+
+  const currentStart = timings[anchor]?.start
+  const previousEnd = timings[anchor - 1]?.end
+  if (currentStart === undefined || previousEnd === undefined || !Number.isFinite(currentStart) || !Number.isFinite(previousEnd)) {
+    return { response: spring.response, dampingRatio: spring.dampingRatio }
+  }
+
+  // Overlapping lines yield a negative gap that clamps to t = 0 for the quickest response.
+  const gap = currentStart - previousEnd
+  const span = adaptive.maxGap - adaptive.minGap
+  const t = span > 0 ? Math.min(1, Math.max(0, (gap - adaptive.minGap) / span)) : 0
+
+  return {
+    response: adaptive.minResponse + (adaptive.maxResponse - adaptive.minResponse) * t,
+    dampingRatio: adaptive.maxDampingRatio - (adaptive.maxDampingRatio - adaptive.minDampingRatio) * t,
   }
 }
 
@@ -143,6 +218,7 @@ export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListS
       spring: {
         response: positiveFloor(spring?.response, defaults.driver.spring.response, MIN_SPRING_RESPONSE),
         dampingRatio: positiveFloor(spring?.dampingRatio, defaults.driver.spring.dampingRatio, MIN_SPRING_DAMPING_RATIO),
+        adaptive: resolveSpringAdaptive(spring?.adaptive, defaults.driver.spring.adaptive),
       },
     },
 
@@ -168,8 +244,13 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
   const configuredDuration = browse ? BROWSE_DURATION : transition.duration
   const duration = scrolling && mode === 'transition' ? configuredDuration : 0
 
-  const response = reason === 'browse' ? BROWSE_SPRING_RESPONSE : spring.response
-  const dampingRatio = reason === 'browse' ? BROWSE_SPRING_DAMPING_RATIO : spring.dampingRatio
+  const springProfile =
+    reason === 'browse'
+      ? { response: BROWSE_SPRING_RESPONSE, dampingRatio: BROWSE_SPRING_DAMPING_RATIO }
+      : reason === 'follow'
+        ? resolveSpringProfile(spring, options.timings, anchor)
+        : { response: spring.response, dampingRatio: spring.dampingRatio }
+  const { response, dampingRatio } = springProfile
 
   const backgroundDelay = reason === 'immediate' ? 0 : nonNegative(options.backgroundDelay, 0)
   const schedule = config.schedule
