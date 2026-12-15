@@ -132,6 +132,15 @@ export const EN = {
   'settings.scrollAnimation.dampingRatio': 'Damping ratio',
   'settings.scrollAnimation.springParamsHint':
     'Damping below 1 overshoots, 1 settles without bounce, and above 1 slows down. Manual browsing uses 250 ms and damping 1.',
+  'settings.scrollAnimation.adaptive': 'Adaptive spring',
+  'settings.scrollAnimation.adaptiveMinGap': 'Short gap (ms)',
+  'settings.scrollAnimation.adaptiveMaxGap': 'Long gap (ms)',
+  'settings.scrollAnimation.adaptiveMinResponse': 'Short-gap response (ms)',
+  'settings.scrollAnimation.adaptiveMaxResponse': 'Long-gap response (ms)',
+  'settings.scrollAnimation.adaptiveMinDampingRatio': 'Long-gap damping',
+  'settings.scrollAnimation.adaptiveMaxDampingRatio': 'Short-gap damping',
+  'settings.scrollAnimation.adaptiveHint':
+    'Interpolates spring response and damping from the silence gap before each line during automatic following; missing timing or other transitions use the fixed values above.',
   'settings.scrollAnimation.mode': 'Start order',
   'settings.scrollAnimation.uniform': 'Together',
   'settings.scrollAnimation.ripple': 'Ripple',

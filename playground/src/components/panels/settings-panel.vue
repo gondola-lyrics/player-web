@@ -12,6 +12,7 @@ import ContentOrder from '../content-order.vue'
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
 type ListScrollDriverMode = ListMode['config']['current']['scroll']['animation']['driver']['mode']
 type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
+type SpringAdaptiveNumberField = 'minGap' | 'maxGap' | 'minResponse' | 'maxResponse' | 'minDampingRatio' | 'maxDampingRatio'
 
 const props = defineProps<{
   player: ReturnType<typeof usePlayer>
@@ -92,6 +93,10 @@ const scrollAnimationConfig = computed(() => {
 
 const scrollDriverMode = computed<ListScrollDriverMode>(() => {
   return scrollAnimation.value.driver.mode === 'spring' ? 'spring' : 'transition'
+})
+
+const springAdaptive = computed(() => {
+  return scrollAnimation.value.driver.spring.adaptive
 })
 
 const scrollDrivers = computed(() => {
@@ -351,6 +356,16 @@ const updateScrollSpringResponse = (value: number | null) => {
 const updateScrollSpringDampingRatio = (value: number | null) => {
   if (isFiniteNumber(value)) {
     scrollAnimationConfig.value.merge('driver.spring.dampingRatio', value)
+  }
+}
+
+const updateScrollSpringAdaptive = (enabled: boolean) => {
+  scrollAnimationConfig.value.merge('driver.spring.adaptive.enabled', enabled)
+}
+
+const updateScrollSpringAdaptiveNumber = (field: SpringAdaptiveNumberField, value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge(`driver.spring.adaptive.${field}`, value)
   }
 }
 
@@ -737,6 +752,87 @@ const updateScrollStagger = (field: 'range' | 'step', value: number | null) => {
               </NFormItem>
             </div>
             <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.springParamsHint') }}</div>
+            <NFormItem :label="i18n.t('settings.scrollAnimation.adaptive')">
+              <NSwitch
+                :value="springAdaptive.enabled"
+                :disabled="!scrollAnimation.enabled"
+                :aria-label="i18n.t('settings.scrollAnimation.adaptive')"
+                @update:value="updateScrollSpringAdaptive"
+              />
+            </NFormItem>
+            <template v-if="springAdaptive.enabled">
+              <div class="field-pair">
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMinGap')">
+                  <NInputNumber
+                    :value="springAdaptive.minGap"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="0"
+                    :step="50"
+                    :precision="0"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMinGap')"
+                    @update:value="updateScrollSpringAdaptiveNumber('minGap', $event)"
+                  />
+                </NFormItem>
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMaxGap')">
+                  <NInputNumber
+                    :value="springAdaptive.maxGap"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="0"
+                    :step="50"
+                    :precision="0"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMaxGap')"
+                    @update:value="updateScrollSpringAdaptiveNumber('maxGap', $event)"
+                  />
+                </NFormItem>
+              </div>
+              <div class="field-pair">
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMinResponse')">
+                  <NInputNumber
+                    :value="springAdaptive.minResponse"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="10"
+                    :step="20"
+                    :precision="0"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMinResponse')"
+                    @update:value="updateScrollSpringAdaptiveNumber('minResponse', $event)"
+                  />
+                </NFormItem>
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMaxResponse')">
+                  <NInputNumber
+                    :value="springAdaptive.maxResponse"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="10"
+                    :step="20"
+                    :precision="0"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMaxResponse')"
+                    @update:value="updateScrollSpringAdaptiveNumber('maxResponse', $event)"
+                  />
+                </NFormItem>
+              </div>
+              <div class="field-pair">
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMinDampingRatio')">
+                  <NInputNumber
+                    :value="springAdaptive.minDampingRatio"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="0.1"
+                    :step="0.02"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMinDampingRatio')"
+                    @update:value="updateScrollSpringAdaptiveNumber('minDampingRatio', $event)"
+                  />
+                </NFormItem>
+                <NFormItem :label="i18n.t('settings.scrollAnimation.adaptiveMaxDampingRatio')">
+                  <NInputNumber
+                    :value="springAdaptive.maxDampingRatio"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="0.1"
+                    :step="0.02"
+                    :aria-label="i18n.t('settings.scrollAnimation.adaptiveMaxDampingRatio')"
+                    @update:value="updateScrollSpringAdaptiveNumber('maxDampingRatio', $event)"
+                  />
+                </NFormItem>
+              </div>
+              <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.adaptiveHint') }}</div>
+            </template>
           </template>
         </div>
 
