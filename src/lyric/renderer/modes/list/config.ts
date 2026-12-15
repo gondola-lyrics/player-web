@@ -10,6 +10,8 @@ import { DEFAULT as SCROLL_DEFAULT } from './scroll/config'
 
 export type {
   ListScrollAnimationConfig,
+  ListScrollCascadeOrigin,
+  ListScrollCascadeScheduleConfig,
   ListScrollConfig,
   ListScrollDriverConfig,
   ListScrollDriverMode,

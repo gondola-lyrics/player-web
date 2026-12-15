@@ -10,6 +10,8 @@ import { createRowTimingPlan, isScrollMotionEnabled, resolveScrollAnimation } fr
 export type { ListLayoutReason, ScrollRowTiming } from './schedule'
 export type {
   ListScrollAnimationConfig,
+  ListScrollCascadeOrigin,
+  ListScrollCascadeScheduleConfig,
   ListScrollConfig,
   ListScrollConfigRequired,
   ListScrollDriverConfig,
@@ -29,6 +31,11 @@ export interface ScrollLayoutRow extends LayoutRow {
    * Main text or interlude center in CSS pixels within the arranged list.
    */
   readonly anchor: number
+
+  /**
+   * Current logical height in CSS pixels occupied by this row, excluding collapsed backgrounds.
+   */
+  readonly size: number
 }
 
 export interface ScrollLayout {
@@ -207,6 +214,9 @@ export class ListScroll {
     }
 
     const reason = driverChanged && targetUnchanged && options.reason === 'follow' ? 'resume' : options.reason
+    const cascade = animation.schedule.cascade
+    const needsCurrentPositions =
+      !stationary && scrolling && reason === 'follow' && animation.schedule.mode === 'cascade' && (cascade.origin === 'viewport' || !cascade.bounded)
     const plan = createRowTimingPlan(animation, {
       reason,
       anchor: index,
@@ -214,6 +224,10 @@ export class ListScroll {
       rowCount: rows.length,
       backgroundDelay,
       timings: options.timings,
+      rows,
+      offset,
+      viewportHeight: height,
+      currentPositions: needsCurrentPositions ? this.driver.peekPositions(rows) : undefined,
     })
 
     if (stationary) {

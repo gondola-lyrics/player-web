@@ -20,6 +20,11 @@ export interface ArrangedRow {
    * Main text or interlude center in CSS pixels within the arranged list.
    */
   readonly anchor: number
+
+  /**
+   * Current logical height in CSS pixels occupied by this row, excluding collapsed backgrounds.
+   */
+  readonly size: number
 }
 
 interface RowGeometry {
@@ -62,6 +67,11 @@ interface RowGeometry {
    * Main text or interlude center in CSS pixels within the arranged list.
    */
   anchor: number
+
+  /**
+   * Current logical height in CSS pixels occupied by this row, excluding collapsed backgrounds.
+   */
+  size: number
 }
 
 /**
@@ -98,13 +108,15 @@ export class ListLayout {
    */
   measure(lines: readonly LineElement[]) {
     this.measuredRows = lines.map((line) => {
+      const measured = line.measure()
       return {
         line,
         element: line.element,
         style: line,
-        ...line.measure(),
+        ...measured,
         top: 0,
         anchor: 0,
+        size: Math.max(0, measured.height - (line.backgroundExpanded ? 0 : measured.backgroundHeight)),
       }
     })
     this.revision++
@@ -117,9 +129,11 @@ export class ListLayout {
     let top = 0
 
     for (const row of this.measuredRows) {
+      const size = Math.max(0, row.height - (row.line.backgroundExpanded ? 0 : row.backgroundHeight))
       row.top = top
       row.anchor = top + row.anchorY
-      top += row.height - (row.line.backgroundExpanded ? 0 : row.backgroundHeight) + gap
+      row.size = size
+      top += size + gap
     }
 
     this.totalHeight = Math.max(0, top - gap)

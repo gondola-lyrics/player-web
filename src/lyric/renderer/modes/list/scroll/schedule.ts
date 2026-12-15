@@ -1,4 +1,10 @@
-import type { ListScrollAnimationConfig, ListScrollConfigRequired, ListScrollSpringAdaptiveConfig, ListScrollStaggerScheduleConfig } from './config'
+import type {
+  ListScrollAnimationConfig,
+  ListScrollCascadeScheduleConfig,
+  ListScrollConfigRequired,
+  ListScrollSpringAdaptiveConfig,
+  ListScrollStaggerScheduleConfig,
+} from './config'
 
 import { DEFAULT } from './config'
 
@@ -83,6 +89,30 @@ export interface RowTimingPlan {
   rowDelays?: readonly number[]
 }
 
+export interface RowVisibilitySpan {
+  /**
+   * Row start in CSS pixels within the arranged list, before the viewport offset.
+   */
+  readonly top: number
+
+  /**
+   * Current logical height in CSS pixels occupied by this row.
+   */
+  readonly size: number
+}
+
+export interface VisibleRowRange {
+  /**
+   * First row index whose current-to-target vertical span intersects the viewport.
+   */
+  readonly first: number
+
+  /**
+   * Last row index whose current-to-target vertical span intersects the viewport.
+   */
+  readonly last: number
+}
+
 interface RowTimingOptions {
   /**
    * Selects the timing policy; only `'follow'` applies the configured schedule.
@@ -113,6 +143,26 @@ interface RowTimingOptions {
    * Cached per-row timing boundaries in milliseconds for adaptive spring mapping.
    */
   timings?: readonly ScrollRowTiming[]
+
+  /**
+   * Arranged row vertical extents used to scan visible rows for viewport-origin or unbounded cascades.
+   */
+  rows?: readonly RowVisibilitySpan[]
+
+  /**
+   * Target vertical viewport offset in CSS pixels paired with `rows`.
+   */
+  offset?: number
+
+  /**
+   * Viewport height in CSS pixels used for visible row intersection.
+   */
+  viewportHeight?: number
+
+  /**
+   * Optional in-memory current row Y offsets in CSS pixels so rows entering or leaving the viewport are included.
+   */
+  currentPositions?: readonly (number | undefined)[]
 }
 
 const nonNegative = (value: number | undefined, fallback: number): number => {
@@ -132,6 +182,51 @@ const resolveStaggerSchedule = (
     range: Math.floor(nonNegative(config?.range, defaults.range)),
     step: nonNegative(config?.step, defaults.step),
   }
+}
+
+const resolveCascadeSchedule = (
+  config: ListScrollCascadeScheduleConfig | undefined,
+  defaults: Required<ListScrollCascadeScheduleConfig>,
+): Required<ListScrollCascadeScheduleConfig> => {
+  return {
+    ...resolveStaggerSchedule(config, defaults),
+    origin: config?.origin === 'viewport' ? 'viewport' : defaults.origin,
+    bounded: config?.bounded ?? defaults.bounded,
+  }
+}
+
+/**
+ * Returns the first and last row indices whose current-to-target vertical span intersects `[0, viewportHeight]`.
+ */
+export const resolveVisibleRowRange = (
+  rows: readonly RowVisibilitySpan[] | undefined,
+  offset: number | undefined,
+  viewportHeight: number | undefined,
+  currentPositions?: readonly (number | undefined)[],
+): VisibleRowRange | undefined => {
+  if (!rows || rows.length === 0 || offset === undefined || !Number.isFinite(offset) || viewportHeight === undefined || viewportHeight <= 0) {
+    return undefined
+  }
+
+  let first = -1
+  let last = -1
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!
+    const targetY = row.top + offset
+    const current = currentPositions?.[index]
+    const currentY = current !== undefined && Number.isFinite(current) ? current : targetY
+    const minY = Math.min(currentY, targetY)
+    const maxY = Math.max(currentY, targetY) + row.size
+
+    if (maxY > 0 && minY < viewportHeight) {
+      if (first === -1) {
+        first = index
+      }
+      last = index
+    }
+  }
+
+  return first === -1 ? undefined : { first, last }
 }
 
 const resolveSpringAdaptive = (
@@ -226,7 +321,7 @@ export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListS
       mode: scheduleMode === 'ripple' || scheduleMode === 'cascade' ? scheduleMode : defaults.schedule.mode,
       uniform: { delay: nonNegative(schedule?.uniform?.delay, defaults.schedule.uniform.delay) },
       ripple: resolveStaggerSchedule(schedule?.ripple, defaults.schedule.ripple),
-      cascade: resolveStaggerSchedule(schedule?.cascade, defaults.schedule.cascade),
+      cascade: resolveCascadeSchedule(schedule?.cascade, defaults.schedule.cascade),
     },
   }
 }
@@ -274,13 +369,45 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
 
   const direction = previousAnchor === undefined ? 0 : Math.sign(anchor - previousAnchor)
   const stagger = schedule[schedule.mode]
-  if (direction === 0 || stagger.range === 0 || stagger.step === 0) {
+  const bounded = schedule.mode === 'cascade' ? schedule.cascade.bounded : true
+  if (direction === 0 || stagger.step === 0 || (bounded && stagger.range === 0)) {
+    return plan
+  }
+
+  if (schedule.mode === 'ripple') {
+    const rowDelays = Array.from({ length: rowCount }, (_, index) => {
+      const order = Math.abs(index - anchor)
+      const scheduledDelay = stagger.delay + Math.min(order, stagger.range) * stagger.step
+
+      return Math.max(backgroundDelay, scheduledDelay)
+    })
+
+    return { ...plan, rowDelays }
+  }
+
+  const cascade = schedule.cascade
+  const needsVisibility = cascade.origin === 'viewport' || !cascade.bounded
+  const visible = needsVisibility ? resolveVisibleRowRange(options.rows, options.offset, options.viewportHeight, options.currentPositions) : undefined
+  const useViewportOrigin = cascade.origin === 'viewport' && visible !== undefined
+
+  // Clamp unbounded waves to the visible span so far off-screen rows do not accumulate multi-second delays.
+  const maxSteps = cascade.bounded
+    ? cascade.range
+    : visible !== undefined
+      ? useViewportOrigin
+        ? Math.max(0, visible.last - visible.first - 1)
+        : Math.max(0, direction > 0 ? visible.last - anchor + 1 : anchor - visible.first + 1)
+      : cascade.range
+
+  if (maxSteps === 0) {
     return plan
   }
 
   const rowDelays = Array.from({ length: rowCount }, (_, index) => {
-    const order = schedule.mode === 'ripple' ? Math.abs(index - anchor) : Math.max(0, (index - anchor) * direction + 1)
-    const scheduledDelay = stagger.delay + Math.min(order, stagger.range) * stagger.step
+    const order = useViewportOrigin
+      ? Math.max(0, direction > 0 ? index - visible.first - 1 : visible.last - index - 1)
+      : Math.max(0, (index - anchor) * direction + 1)
+    const scheduledDelay = cascade.delay + Math.min(order, maxSteps) * cascade.step
 
     return Math.max(backgroundDelay, scheduledDelay)
   })

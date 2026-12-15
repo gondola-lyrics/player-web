@@ -65,6 +65,11 @@ export interface ListMotionDriver {
   readPositions(rows: readonly LayoutRow[]): (number | undefined)[]
 
   /**
+   * Returns cached or in-memory vertical offsets in CSS pixels without forcing DOM layout reads.
+   */
+  peekPositions(rows: readonly LayoutRow[]): (number | undefined)[]
+
+  /**
    * Initializes driver state from another driver's visual positions without jumping rows.
    */
   seedPositions(rows: readonly LayoutRow[], positions: readonly (number | undefined)[]): void
@@ -242,6 +247,10 @@ export class TransitionDriver implements ListMotionDriver {
       const parsed = parseTranslateY(view.getComputedStyle(row.element).translate)
       return parsed ?? rendered
     })
+  }
+
+  peekPositions(rows: readonly LayoutRow[]): (number | undefined)[] {
+    return rows.map((row) => row.style.renderedTranslateY)
   }
 
   seedPositions(rows: readonly LayoutRow[], positions: readonly (number | undefined)[]) {
@@ -450,6 +459,14 @@ export class SpringDriver implements ListMotionDriver {
   readPositions(rows: readonly LayoutRow[]): (number | undefined)[] {
     if (this.active) {
       this.advanceTo(this.now())
+    }
+
+    return this.peekPositions(rows)
+  }
+
+  peekPositions(rows: readonly LayoutRow[]): (number | undefined)[] {
+    if (this.rows.length === rows.length && this.rows.every((state, index) => state.element === rows[index]!.element)) {
+      return this.rows.map((state) => state.channel.position)
     }
 
     const existing = new Map<HTMLElement, SpringRowState>()

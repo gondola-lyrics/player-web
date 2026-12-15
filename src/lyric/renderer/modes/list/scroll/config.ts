@@ -2,6 +2,7 @@ import type { DeepRequired } from '@root/utils'
 
 export type ListScrollDriverMode = 'transition' | 'spring'
 export type ListScrollScheduleMode = 'uniform' | 'ripple' | 'cascade'
+export type ListScrollCascadeOrigin = 'anchor' | 'viewport'
 
 /**
  * CSS motion shared by all rows, independently of their start times.
@@ -162,6 +163,29 @@ export interface ListScrollStaggerScheduleConfig extends ListScrollUniformSchedu
 }
 
 /**
+ * Directional staggering that starts rows in the scroll direction from either the anchor or the leading viewport edge.
+ */
+export interface ListScrollCascadeScheduleConfig extends ListScrollStaggerScheduleConfig {
+  /**
+   * Origin from which cascade stagger steps are counted:
+   * - `'anchor'` starts from the target anchor row;
+   * - `'viewport'` starts from the leading visible row inside the viewport.
+   * Invalid runtime values fall back to `'anchor'`.
+   *
+   * @default 'anchor'
+   */
+  origin?: ListScrollCascadeOrigin
+
+  /**
+   * Caps cascade stagger steps at `range` when enabled (with `range: 0` disabling staggering).
+   * Disabling it lets every visible row expand the wave across the viewport while clamping off-screen rows.
+   *
+   * @default true
+   */
+  bounded?: boolean
+}
+
+/**
  * Each mode retains its settings when another schedule is selected.
  */
 export interface ListScrollScheduleConfig {
@@ -185,7 +209,7 @@ export interface ListScrollScheduleConfig {
   /**
    * Starts upper rows first when moving up and lower rows first when moving down.
    */
-  cascade?: ListScrollStaggerScheduleConfig
+  cascade?: ListScrollCascadeScheduleConfig
 }
 
 /**
@@ -287,7 +311,7 @@ export const DEFAULT: ListScrollConfigRequired = Object.freeze({
       mode: 'uniform',
       uniform: Object.freeze({ delay: 0 }),
       ripple: Object.freeze({ delay: 0, range: 5, step: 40 }),
-      cascade: Object.freeze({ delay: 0, range: 4, step: 50 }),
+      cascade: Object.freeze({ delay: 0, range: 4, step: 50, origin: 'anchor', bounded: true }),
     }),
   }),
 })
