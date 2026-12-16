@@ -1,10 +1,17 @@
 import { DEFAULT } from './config'
-import { MIN_SPRING_DAMPING_RATIO, MIN_SPRING_RESPONSE } from './schedule'
+
+export const MIN_SPRING_RESPONSE = 10
+export const MIN_SPRING_DAMPING_RATIO = 0.1
 
 const CRITICAL_EPSILON = 1e-6
+const DEADLINE_EPSILON = 1e-12
 const POSITION_EPSILON = 0.05
 const VELOCITY_EPSILON = 0.5
 const ACCELERATION_EPSILON = 5
+const BATCH_SETTLE_THRESHOLD = 0.001
+const MIN_FIT_DURATION_SECONDS = 0.01
+const MAX_FIT_DURATION_SECONDS = 10
+const DEFAULT_FIT_DURATION_SECONDS = 0.2
 
 const resolveOmega = (responseMs: number): number => {
   const safeResponse = Number.isFinite(responseMs) ? Math.max(MIN_SPRING_RESPONSE, responseMs) : DEFAULT.animation.driver.spring.response
@@ -22,6 +29,79 @@ const resolveDampingRatio = (dampingRatio: number): number => {
 
 const finiteOrZero = (value: number): number => {
   return Number.isFinite(value) ? value : 0
+}
+
+/**
+ * Estimates the finite settling duration in milliseconds for a zero-initial-velocity batch spring at a 0.001 envelope threshold.
+ */
+export const estimateBatchDurationMs = (responseMs: number, dampingRatio: number): number => {
+  const omega = resolveOmega(responseMs)
+  const zeta = resolveDampingRatio(dampingRatio)
+
+  if (zeta < 1) {
+    return (Math.log((1 + zeta / Math.sqrt(1 - zeta * zeta)) / BATCH_SETTLE_THRESHOLD) / (zeta * omega)) * 1000
+  }
+
+  const a = -1 - Math.log(Math.exp(-1) * BATCH_SETTLE_THRESHOLD)
+  const correction = 1 - 1 / (1 + (0.3361 * Math.sqrt(a * 0.5)) / (1 - Math.exp(-0.0201 * Math.sqrt(a)) * 0.0042 * a))
+  const seconds = -((-1 - a + correction * -5.950609937518595) * omega + omega) / (omega * omega)
+
+  return Math.max(MIN_SPRING_RESPONSE, seconds * 1000)
+}
+
+/**
+ * Solves for a tightened natural response period (ms) that reaches the 0.001 batch envelope in `durationMs` while preserving damping ratio.
+ */
+export const fitSpringResponseForDuration = (dampingRatio: number, durationMs: number): { response: number; dampingRatio: number } => {
+  const rawSeconds = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : DEFAULT_FIT_DURATION_SECONDS
+  const time = Math.min(Math.max(rawSeconds, MIN_FIT_DURATION_SECONDS), MAX_FIT_DURATION_SECONDS)
+  const ratio = Math.max(resolveDampingRatio(dampingRatio), 2 ** -23)
+  const zeta = Math.min(ratio, 1)
+  const root = ratio < 1 ? Math.fround(Math.sqrt(Math.fround(1 - ratio * ratio))) : 0
+
+  let omega = 0
+  const solve = (guess: number, iterations: number): boolean => {
+    omega = guess / time
+    let excessiveStep = false
+
+    for (let i = 0; i < iterations; i++) {
+      const previous = omega
+      let value: number
+      let derivative: number
+
+      if (ratio < 1) {
+        const envelope = Math.exp(-time * ratio * omega) * ((omega * ratio) / (root * omega))
+        value = BATCH_SETTLE_THRESHOLD - Math.abs(envelope)
+        const numerator = ratio * ratio * time * -(omega * omega) * (envelope > 0 ? -1 : 1)
+        derivative = numerator / (Math.fround(Math.exp(Math.fround(omega * time * ratio))) * root * omega * omega)
+      } else {
+        const phase = time * omega
+        value = Math.fround(Math.exp(Math.fround(-phase))) * (phase + 1) - (omega >= 0 ? BATCH_SETTLE_THRESHOLD : -BATCH_SETTLE_THRESHOLD)
+        derivative = -(time * time * omega) / Math.fround(Math.exp(Math.fround(phase)))
+      }
+
+      omega -= value / derivative
+      if (!Number.isFinite(omega)) {
+        return false
+      }
+      if (i >= 2 && Math.abs(omega - previous) <= BATCH_SETTLE_THRESHOLD) {
+        return !excessiveStep
+      }
+      excessiveStep = previous - omega > 100
+    }
+
+    return true
+  }
+
+  // Try the faster primary initial guess first, falling back to a conservative guess if Newton steps diverge.
+  if (!solve(5, 12)) {
+    solve(1, 20)
+  }
+
+  const resolvedOmega = Number.isFinite(omega) && Math.abs(omega) > 0.1 ? Math.abs(omega) : (2 * Math.PI) / time
+  const response = Math.max(MIN_SPRING_RESPONSE, ((2 * Math.PI) / resolvedOmega) * 1000)
+
+  return { response, dampingRatio: zeta }
 }
 
 /**
@@ -209,7 +289,7 @@ export class AnalyticSpring {
   /**
    * Advances the spring analytically by `dtSeconds` and returns true while motion remains active.
    */
-  step(dtSeconds: number): boolean {
+  step(dtSeconds: number, allowSettle = true): boolean {
     if (this.settled) {
       return false
     }
@@ -219,7 +299,7 @@ export class AnalyticSpring {
     }
 
     this.evaluate(dtSeconds)
-    if (this.isAtRest()) {
+    if (allowSettle && this.isAtRest()) {
       this.currentPosition = this.targetPosition
       this.currentVelocity = 0
       this.settled = true
@@ -252,29 +332,98 @@ interface PendingSpringTarget {
   dampingRatio?: number
 
   /**
+   * Optional finite batch duration in seconds; when set, expiry restarts with zero velocity and snaps at the deadline.
+   */
+  batchDuration?: number
+
+  /**
    * Snaps directly to `target` on expiry instead of starting spring motion.
    */
   immediate: boolean
 }
 
 /**
- * Coordinates an `AnalyticSpring` with a single-slot delayed target so staggered rows keep their existing trajectory until release.
+ * Coordinates an `AnalyticSpring` with a single-slot delayed target and optional deadline-wrapped batch motion.
  */
 export class SpringChannel {
   private readonly spring: AnalyticSpring
   private pending?: PendingSpringTarget
+  private deadline?: number
+  private batchElapsed = 0
+  private batchTarget = 0
 
   constructor(initial = 0, responseMs = DEFAULT.animation.driver.spring.response, dampingRatio = DEFAULT.animation.driver.spring.dampingRatio) {
     this.spring = AnalyticSpring.fromResponse(responseMs, dampingRatio, initial)
   }
 
+  private clearBatch() {
+    this.deadline = undefined
+    this.batchElapsed = 0
+  }
+
+  private beginBatch(target: number, durationSeconds: number, responseMs?: number, dampingRatio?: number) {
+    const start = this.spring.position
+    if (durationSeconds <= 0 || start === target) {
+      this.clearBatch()
+      this.spring.jumpToTarget(target)
+      if (responseMs !== undefined && dampingRatio !== undefined) {
+        this.spring.setParameters(responseMs, dampingRatio)
+      }
+      return
+    }
+
+    this.deadline = durationSeconds
+    this.batchElapsed = 0
+    this.batchTarget = target
+    // Restart from the current visual position with zero velocity so each batch follows a bounded envelope.
+    this.spring.jumpToTarget(start)
+    this.spring.retarget(target, responseMs, dampingRatio)
+  }
+
   private applyPending(next: PendingSpringTarget) {
     if (next.immediate) {
+      this.clearBatch()
       this.spring.jumpToTarget(next.target)
       return
     }
 
+    if (next.batchDuration !== undefined) {
+      this.beginBatch(next.target, next.batchDuration, next.response, next.dampingRatio)
+      return
+    }
+
+    this.clearBatch()
     this.spring.retarget(next.target, next.response, next.dampingRatio)
+  }
+
+  private stepSpring(dtSeconds: number) {
+    if (this.deadline !== undefined) {
+      this.batchElapsed += dtSeconds
+      if (this.deadline - this.batchElapsed < DEADLINE_EPSILON) {
+        this.spring.jumpToTarget(this.batchTarget)
+        this.clearBatch()
+        return
+      }
+
+      this.spring.step(dtSeconds, false)
+      return
+    }
+
+    this.spring.step(dtSeconds, true)
+  }
+
+  private haltOppositeDrift(target: number) {
+    if (this.spring.isSettled) {
+      return
+    }
+
+    const targetDelta = target - this.spring.position
+    const currentDelta = this.spring.target - this.spring.position
+    if (targetDelta * currentDelta < 0 || targetDelta * this.spring.velocity < 0) {
+      // Halt motion heading away from the queued target so stagger delays do not amplify opposite-direction drift.
+      this.clearBatch()
+      this.spring.jumpToTarget(this.spring.position)
+    }
   }
 
   get position(): number {
@@ -290,11 +439,11 @@ export class SpringChannel {
   }
 
   get isSettled(): boolean {
-    return this.spring.isSettled && this.pending === undefined
+    return this.spring.isSettled && this.pending === undefined && this.deadline === undefined
   }
 
   /**
-   * Returns true while the spring is moving or a delayed target is still waiting to fire.
+   * Returns true while the spring is moving, wrapped in an active batch, or waiting on a delayed target.
    */
   get isActive(): boolean {
     return !this.isSettled
@@ -311,32 +460,68 @@ export class SpringChannel {
     const delaySeconds = Number.isFinite(delayMs) && delayMs > 0 ? delayMs / 1000 : 0
     if (delaySeconds <= 0) {
       this.pending = undefined
+      this.clearBatch()
       this.spring.retarget(target, responseMs, dampingRatio)
       return
     }
 
     // Already at rest on this exact target with no queued change: avoid waking the frame loop needlessly.
-    if (!this.pending && this.spring.isSettled && this.spring.position === target) {
+    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
       if (responseMs !== undefined && dampingRatio !== undefined) {
         this.spring.setParameters(responseMs, dampingRatio)
       }
       return
     }
 
-    if (!this.spring.isSettled) {
-      const targetDelta = target - this.spring.position
-      const currentDelta = this.spring.target - this.spring.position
-      if (targetDelta * currentDelta < 0 || targetDelta * this.spring.velocity < 0) {
-        // Halt motion heading away from the queued target so stagger delays do not amplify opposite-direction drift.
-        this.spring.jumpToTarget(this.spring.position)
-      }
-    }
+    this.haltOppositeDrift(target)
 
     this.pending = {
       target,
       delay: delaySeconds,
       response: responseMs,
       dampingRatio,
+      immediate: false,
+    }
+  }
+
+  /**
+   * Starts or queues a zero-initial-velocity batch spring that snaps to `target` once `durationMs` elapses.
+   */
+  setBatchTarget(target: number, delayMs: number, durationMs: number, responseMs?: number, dampingRatio?: number) {
+    if (!Number.isFinite(target)) {
+      return
+    }
+
+    const delaySeconds = Number.isFinite(delayMs) && delayMs > 0 ? delayMs / 1000 : 0
+    const durationSeconds = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : 0
+    if (delaySeconds <= 0) {
+      this.pending = undefined
+      if (this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
+        if (responseMs !== undefined && dampingRatio !== undefined) {
+          this.spring.setParameters(responseMs, dampingRatio)
+        }
+        return
+      }
+
+      this.beginBatch(target, durationSeconds, responseMs, dampingRatio)
+      return
+    }
+
+    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
+      if (responseMs !== undefined && dampingRatio !== undefined) {
+        this.spring.setParameters(responseMs, dampingRatio)
+      }
+      return
+    }
+
+    this.haltOppositeDrift(target)
+
+    this.pending = {
+      target,
+      delay: delaySeconds,
+      response: responseMs,
+      dampingRatio,
+      batchDuration: durationSeconds,
       immediate: false,
     }
   }
@@ -355,7 +540,7 @@ export class SpringChannel {
       return
     }
 
-    if (!this.pending && this.spring.isSettled && this.spring.position === target) {
+    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
       return
     }
 
@@ -370,6 +555,9 @@ export class SpringChannel {
    * Applies live spring parameter updates to in-flight and queued targets without restarting settled rows.
    */
   updateParameters(responseMs: number, dampingRatio: number, promoteImmediate = false) {
+    // Release any active batch deadline so live parameter edits keep instantaneous velocity instead of fighting an old cutoff.
+    this.clearBatch()
+
     if (!this.spring.isSettled) {
       this.spring.setParameters(responseMs, dampingRatio)
     }
@@ -381,6 +569,7 @@ export class SpringChannel {
 
       this.pending.response = responseMs
       this.pending.dampingRatio = dampingRatio
+      this.pending.batchDuration = undefined
       if (promoteImmediate) {
         this.pending.immediate = false
       }
@@ -392,6 +581,7 @@ export class SpringChannel {
    */
   freeze() {
     this.pending = undefined
+    this.clearBatch()
     this.spring.jumpToTarget(this.spring.position)
   }
 
@@ -400,6 +590,7 @@ export class SpringChannel {
    */
   snap(target: number) {
     this.pending = undefined
+    this.clearBatch()
     this.spring.jumpToTarget(target)
   }
 
@@ -415,7 +606,7 @@ export class SpringChannel {
     if (this.pending) {
       if (remaining < this.pending.delay) {
         this.pending.delay -= remaining
-        this.spring.step(remaining)
+        this.stepSpring(remaining)
         return true
       }
 
@@ -424,7 +615,7 @@ export class SpringChannel {
       this.pending = undefined
 
       if (before > 0) {
-        this.spring.step(before)
+        this.stepSpring(before)
         remaining -= before
       }
 
@@ -432,7 +623,7 @@ export class SpringChannel {
     }
 
     if (remaining > 0) {
-      this.spring.step(remaining)
+      this.stepSpring(remaining)
     }
 
     return this.isActive

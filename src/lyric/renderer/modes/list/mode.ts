@@ -396,11 +396,13 @@ export class ListMode implements RenderMode {
       this.positionsDirty = false
     }
 
+    const lyricTime = this.host ? this.host.player.currentTime + this.host.player.currentOffset : undefined
     this.scroll.position(this.layout, this.viewportHeight, list.scroll, {
       follow: this.following,
       reason: this.reducedMotion?.matches ? 'immediate' : reason,
       delay: this.positionDelay,
       timings: this.lineTimings,
+      lyricTime,
     })
     this.positionDelay = 0
   }

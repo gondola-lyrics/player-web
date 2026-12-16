@@ -20,7 +20,9 @@ export type {
   ListScrollScheduleConfig,
   ListScrollScheduleMode,
   ListScrollSpringAdaptiveConfig,
+  ListScrollSpringCompressConfig,
   ListScrollSpringConfig,
+  ListScrollSpringRetargetMode,
   ListScrollStaggerScheduleConfig,
   ListScrollTransitionConfig,
   ListScrollUniformScheduleConfig,
@@ -75,6 +77,11 @@ export interface ScrollPositionOptions {
    * Cached per-row timing boundaries in milliseconds used for adaptive spring mapping.
    */
   timings?: readonly ScrollRowTiming[]
+
+  /**
+   * Current lyric playback time in milliseconds used for short-line duration compression.
+   */
+  lyricTime?: number
 }
 
 /**
@@ -224,6 +231,7 @@ export class ListScroll {
       rowCount: rows.length,
       backgroundDelay,
       timings: options.timings,
+      lyricTime: options.lyricTime,
       rows,
       offset,
       viewportHeight: height,

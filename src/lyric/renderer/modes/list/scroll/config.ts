@@ -1,6 +1,7 @@
 import type { DeepRequired } from '@root/utils'
 
 export type ListScrollDriverMode = 'transition' | 'spring'
+export type ListScrollSpringRetargetMode = 'continuous' | 'batch'
 export type ListScrollScheduleMode = 'uniform' | 'ripple' | 'cascade'
 export type ListScrollCascadeOrigin = 'anchor' | 'viewport'
 
@@ -82,6 +83,32 @@ export interface ListScrollSpringAdaptiveConfig {
 }
 
 /**
+ * Compresses spring timing when the target row has less remaining duration than the spring's natural settle time.
+ */
+export interface ListScrollSpringCompressConfig {
+  /**
+   * Enables short-line duration compression during automatic following.
+   *
+   * @default false
+   */
+  enabled?: boolean
+
+  /**
+   * Minimum compressed target duration in milliseconds, clamped to at least 10 ms.
+   *
+   * @default 200
+   */
+  minDuration?: number
+
+  /**
+   * Drops scheduled stagger delays when remaining row duration is critically short so all rows start together.
+   *
+   * @default true
+   */
+  cancelStagger?: boolean
+}
+
+/**
  * Analytic spring motion shared by all rows, independently of their start times.
  */
 export interface ListScrollSpringConfig {
@@ -103,9 +130,24 @@ export interface ListScrollSpringConfig {
   dampingRatio?: number
 
   /**
+   * How retargeting handles in-flight row springs:
+   * - `'continuous'` preserves current position and instantaneous velocity;
+   * - `'batch'` restarts from the current visual position with zero velocity and snaps at a finite settling deadline.
+   * Invalid runtime values fall back to `'continuous'`.
+   *
+   * @default 'continuous'
+   */
+  retarget?: ListScrollSpringRetargetMode
+
+  /**
    * Adapts spring response and damping to the silence gap before the target row during automatic following.
    */
   adaptive?: ListScrollSpringAdaptiveConfig
+
+  /**
+   * Compresses spring duration on short rows to prevent trailing lag during fast lyrics.
+   */
+  compress?: ListScrollSpringCompressConfig
 }
 
 /**
@@ -296,6 +338,7 @@ export const DEFAULT: ListScrollConfigRequired = Object.freeze({
       spring: Object.freeze({
         response: 550,
         dampingRatio: 0.85,
+        retarget: 'continuous',
         adaptive: Object.freeze({
           enabled: false,
           minGap: 200,
@@ -304,6 +347,11 @@ export const DEFAULT: ListScrollConfigRequired = Object.freeze({
           maxResponse: 750,
           minDampingRatio: 0.78,
           maxDampingRatio: 0.9,
+        }),
+        compress: Object.freeze({
+          enabled: false,
+          minDuration: 200,
+          cancelStagger: true,
         }),
       }),
     }),

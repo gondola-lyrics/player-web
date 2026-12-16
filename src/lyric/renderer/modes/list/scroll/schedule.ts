@@ -3,17 +3,21 @@ import type {
   ListScrollCascadeScheduleConfig,
   ListScrollConfigRequired,
   ListScrollSpringAdaptiveConfig,
+  ListScrollSpringCompressConfig,
+  ListScrollSpringRetargetMode,
   ListScrollStaggerScheduleConfig,
 } from './config'
 
 import { DEFAULT } from './config'
+import { MIN_SPRING_DAMPING_RATIO, MIN_SPRING_RESPONSE, estimateBatchDurationMs, fitSpringResponseForDuration } from './spring'
 
 const BROWSE_DURATION = 200
 const BROWSE_SPRING_RESPONSE = 250
 const BROWSE_SPRING_DAMPING_RATIO = 1
-
-export const MIN_SPRING_RESPONSE = 10
-export const MIN_SPRING_DAMPING_RATIO = 0.1
+const SHORT_LINE_NEAR_END_MS = 400
+const SHORT_LINE_COMPRESS_WINDOW_MS = 800
+const SHORT_LINE_NEAR_END_CAP_MS = 300
+const SHORT_LINE_HEADROOM_MS = 450
 
 export type ListLayoutReason = 'follow' | 'browse' | 'resume' | 'background' | 'immediate'
 
@@ -76,6 +80,16 @@ export interface RowTimingPlan {
    * Analytic spring damping ratio for this layout reason.
    */
   dampingRatio: number
+
+  /**
+   * How in-flight spring rows handle this target update.
+   */
+  retarget: ListScrollSpringRetargetMode
+
+  /**
+   * Finite batch settling deadline in milliseconds when `retarget` is `'batch'` and spring motion is active.
+   */
+  batchDuration?: number
 
   /**
    * Shared start delay in milliseconds, including background clearance, inherited by rows without an override.
@@ -143,6 +157,11 @@ interface RowTimingOptions {
    * Cached per-row timing boundaries in milliseconds for adaptive spring mapping.
    */
   timings?: readonly ScrollRowTiming[]
+
+  /**
+   * Current lyric playback time in milliseconds (`currentTime + currentOffset`) used for short-line compression.
+   */
+  lyricTime?: number
 
   /**
    * Arranged row vertical extents used to scan visible rows for viewport-origin or unbounded cascades.
@@ -244,6 +263,17 @@ const resolveSpringAdaptive = (
   }
 }
 
+const resolveSpringCompress = (
+  config: ListScrollSpringCompressConfig | undefined,
+  defaults: Required<ListScrollSpringCompressConfig>,
+): Required<ListScrollSpringCompressConfig> => {
+  return {
+    enabled: config?.enabled ?? defaults.enabled,
+    minDuration: positiveFloor(config?.minDuration, defaults.minDuration, MIN_SPRING_RESPONSE),
+    cancelStagger: config?.cancelStagger ?? defaults.cancelStagger,
+  }
+}
+
 /**
  * Resolves the effective spring response and damping ratio for an automatic follow transition to `anchor`.
  * Falls back to fixed spring parameters when adaptive mapping is disabled or gap boundaries are unavailable.
@@ -313,7 +343,9 @@ export const resolveScrollAnimation = (config: ListScrollAnimationConfig): ListS
       spring: {
         response: positiveFloor(spring?.response, defaults.driver.spring.response, MIN_SPRING_RESPONSE),
         dampingRatio: positiveFloor(spring?.dampingRatio, defaults.driver.spring.dampingRatio, MIN_SPRING_DAMPING_RATIO),
+        retarget: spring?.retarget === 'batch' ? 'batch' : defaults.driver.spring.retarget,
         adaptive: resolveSpringAdaptive(spring?.adaptive, defaults.driver.spring.adaptive),
+        compress: resolveSpringCompress(spring?.compress, defaults.driver.spring.compress),
       },
     },
 
@@ -345,11 +377,49 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
       : reason === 'follow'
         ? resolveSpringProfile(spring, options.timings, anchor)
         : { response: spring.response, dampingRatio: spring.dampingRatio }
-  const { response, dampingRatio } = springProfile
+
+  const retarget: ListScrollSpringRetargetMode = reason === 'browse' ? 'continuous' : spring.retarget
+  let response = springProfile.response
+  let dampingRatio = springProfile.dampingRatio
+  let batchDuration = scrolling && mode === 'spring' && retarget === 'batch' ? estimateBatchDurationMs(response, dampingRatio) : undefined
+  let cancelStagger = false
+
+  if (scrolling && mode === 'spring' && reason === 'follow' && spring.compress.enabled) {
+    const anchorEnd = options.timings?.[anchor]?.end
+    const lyricTime = options.lyricTime
+    if (anchorEnd !== undefined && lyricTime !== undefined && Number.isFinite(anchorEnd) && Number.isFinite(lyricTime)) {
+      const aheadMs = anchorEnd - lyricTime
+      const nearEnd = aheadMs < SHORT_LINE_NEAR_END_MS
+
+      if (retarget === 'batch' && batchDuration !== undefined) {
+        if (aheadMs < batchDuration) {
+          const boundedMs = Math.max(spring.compress.minDuration, aheadMs <= 0 ? spring.compress.minDuration : aheadMs)
+          const fitted = fitSpringResponseForDuration(dampingRatio, boundedMs)
+          response = fitted.response
+          dampingRatio = fitted.dampingRatio
+          batchDuration = boundedMs
+        }
+      } else {
+        const omega = (2 * Math.PI) / (response / 1000)
+        const settleMs = (Math.log(100) / (omega * Math.min(Math.max(dampingRatio, MIN_SPRING_DAMPING_RATIO), 1))) * 1000
+        if (nearEnd || (aheadMs < SHORT_LINE_COMPRESS_WINDOW_MS && settleMs > aheadMs)) {
+          const rawTargetMs = nearEnd ? Math.min(SHORT_LINE_NEAR_END_CAP_MS, Math.max(0, aheadMs)) : aheadMs - SHORT_LINE_HEADROOM_MS
+          const targetMs = Math.max(spring.compress.minDuration, rawTargetMs)
+          const compressedOmega = Math.log(100) / (targetMs / 1000)
+          response = Math.max(MIN_SPRING_RESPONSE, ((2 * Math.PI) / compressedOmega) * 1000)
+          dampingRatio = 1
+        }
+      }
+
+      if (spring.compress.cancelStagger && nearEnd) {
+        cancelStagger = true
+      }
+    }
+  }
 
   const backgroundDelay = reason === 'immediate' ? 0 : nonNegative(options.backgroundDelay, 0)
   const schedule = config.schedule
-  const scheduled = scrolling && reason === 'follow'
+  const scheduled = scrolling && reason === 'follow' && !cancelStagger
   const delay = Math.max(backgroundDelay, scheduled ? schedule[schedule.mode].delay : 0)
 
   const plan: RowTimingPlan = {
@@ -360,6 +430,8 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
     easing: transition.easing,
     response,
     dampingRatio,
+    retarget,
+    batchDuration,
     delay,
   }
 

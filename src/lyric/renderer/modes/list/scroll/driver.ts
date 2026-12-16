@@ -392,7 +392,11 @@ export class SpringDriver implements ListMotionDriver {
       const delay = plan.rowDelays ? plan.rowDelays[index]! : plan.delay
 
       if (plan.scrolling) {
-        state.channel.setTarget(targetY, delay, plan.response, plan.dampingRatio)
+        if (plan.retarget === 'batch' && plan.batchDuration !== undefined) {
+          state.channel.setBatchTarget(targetY, delay, plan.batchDuration, plan.response, plan.dampingRatio)
+        } else {
+          state.channel.setTarget(targetY, delay, plan.response, plan.dampingRatio)
+        }
       } else {
         state.channel.scheduleSnap(targetY, delay)
       }
