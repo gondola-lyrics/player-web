@@ -101,6 +101,11 @@ export interface RowTimingPlan {
    * Omitted when staggering is inactive.
    */
   rowDelays?: readonly number[]
+
+  /**
+   * Trailing visible row index monitored by `lead.gate: 'motion'` until its motion settles.
+   */
+  blockerIndex?: number
 }
 
 export interface RowVisibilitySpan {
@@ -162,6 +167,16 @@ interface RowTimingOptions {
    * Current lyric playback time in milliseconds (`currentTime + currentOffset`) used for short-line compression.
    */
   lyricTime?: number
+
+  /**
+   * End-of-line backoff in milliseconds deducted from remaining row duration while lead tracking is active.
+   */
+  leadBackoff?: number
+
+  /**
+   * Whether to compute `blockerIndex` for motion-gated lead transitions.
+   */
+  trackBlocker?: boolean
 
   /**
    * Arranged row vertical extents used to scan visible rows for viewport-origin or unbounded cascades.
@@ -388,7 +403,8 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
     const anchorEnd = options.timings?.[anchor]?.end
     const lyricTime = options.lyricTime
     if (anchorEnd !== undefined && lyricTime !== undefined && Number.isFinite(anchorEnd) && Number.isFinite(lyricTime)) {
-      const aheadMs = anchorEnd - lyricTime
+      const leadBackoff = nonNegative(options.leadBackoff, 0)
+      const aheadMs = anchorEnd - lyricTime - leadBackoff
       const nearEnd = aheadMs < SHORT_LINE_NEAR_END_MS
 
       if (retarget === 'batch' && batchDuration !== undefined) {
@@ -422,6 +438,15 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
   const scheduled = scrolling && reason === 'follow' && !cancelStagger
   const delay = Math.max(backgroundDelay, scheduled ? schedule[schedule.mode].delay : 0)
 
+  const direction = previousAnchor === undefined ? 0 : Math.sign(anchor - previousAnchor)
+  const needsCascadeVisibility = scheduled && schedule.mode === 'cascade' && (schedule.cascade.origin === 'viewport' || !schedule.cascade.bounded)
+  const trackBlocker = scrolling && mode === 'spring' && reason === 'follow' && options.trackBlocker === true
+  const visible =
+    needsCascadeVisibility || trackBlocker
+      ? resolveVisibleRowRange(options.rows, options.offset, options.viewportHeight, options.currentPositions)
+      : undefined
+  const blockerIndex = trackBlocker ? (visible !== undefined ? (direction < 0 ? visible.first : visible.last) : anchor) : undefined
+
   const plan: RowTimingPlan = {
     animate: scrolling || delay > 0,
     scrolling,
@@ -433,13 +458,13 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
     retarget,
     batchDuration,
     delay,
+    blockerIndex,
   }
 
   if (!scheduled || schedule.mode === 'uniform') {
     return plan
   }
 
-  const direction = previousAnchor === undefined ? 0 : Math.sign(anchor - previousAnchor)
   const stagger = schedule[schedule.mode]
   const bounded = schedule.mode === 'cascade' ? schedule.cascade.bounded : true
   if (direction === 0 || stagger.step === 0 || (bounded && stagger.range === 0)) {
@@ -458,8 +483,6 @@ export const createRowTimingPlan = (config: ListScrollConfigRequired['animation'
   }
 
   const cascade = schedule.cascade
-  const needsVisibility = cascade.origin === 'viewport' || !cascade.bounded
-  const visible = needsVisibility ? resolveVisibleRowRange(options.rows, options.offset, options.viewportHeight, options.currentPositions) : undefined
   const useViewportOrigin = cascade.origin === 'viewport' && visible !== undefined
 
   // Clamp unbounded waves to the visible span so far off-screen rows do not accumulate multi-second delays.

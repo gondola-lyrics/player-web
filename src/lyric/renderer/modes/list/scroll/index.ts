@@ -1,13 +1,16 @@
 import type { ListScrollConfigRequired, ListScrollDriverMode } from './config'
 import type { LayoutRow, ListMotionDriver } from './driver'
 import type { ListLayoutReason, ScrollRowTiming } from './schedule'
+import type { ScrollLeadResult } from './tracker'
 
 import { DEFAULT } from './config'
 import { createListMotionDriver } from './driver'
 import { ScrollInput } from './input'
 import { createRowTimingPlan, isScrollMotionEnabled, resolveScrollAnimation } from './schedule'
+import { ScrollLeadTracker, resolveScrollLead } from './tracker'
 
 export type { ListLayoutReason, ScrollRowTiming } from './schedule'
+export type { ScrollLeadResult } from './tracker'
 export type {
   ListScrollAnimationConfig,
   ListScrollCascadeOrigin,
@@ -16,6 +19,9 @@ export type {
   ListScrollConfigRequired,
   ListScrollDriverConfig,
   ListScrollDriverMode,
+  ListScrollLeadConfig,
+  ListScrollLeadGateMode,
+  ListScrollLeadMode,
   ListScrollResumeConfig,
   ListScrollScheduleConfig,
   ListScrollScheduleMode,
@@ -84,11 +90,49 @@ export interface ScrollPositionOptions {
   lyricTime?: number
 }
 
+export interface ScrollLeadSyncOptions {
+  /**
+   * Active row reported by `LyricPlayer`, or `undefined` when automatic following is suspended.
+   */
+  readonly activeIndex: number | undefined
+
+  /**
+   * Total number of lyric rows.
+   */
+  readonly lineCount: number
+
+  /**
+   * Cached per-row timing boundaries in milliseconds.
+   */
+  readonly timings: readonly ScrollRowTiming[]
+
+  /**
+   * Current lyric playback time in milliseconds (`currentTime + currentOffset`).
+   */
+  readonly lyricTime: number
+
+  /**
+   * Whether playback is currently advancing.
+   */
+  readonly playing: boolean
+
+  /**
+   * Live scroll configuration.
+   */
+  readonly config: ListScrollConfigRequired
+
+  /**
+   * Forces a fresh lead lookup from `lyricTime` (seek, lyric replacement, clock jump, or browse return).
+   */
+  readonly reset?: boolean
+}
+
 /**
  * Coordinates manual browsing input, automatic anchor following, and row vertical motion drivers.
  */
 export class ListScroll {
   private readonly input: ScrollInput
+  private readonly tracker = new ScrollLeadTracker()
   private driver: ListMotionDriver
 
   private offset: number | undefined
@@ -98,6 +142,9 @@ export class ListScroll {
   private delayUntil = 0
   private animationConfig?: ListScrollConfigRequired['animation']
   private animation = DEFAULT.animation
+  private animationDirty = false
+  private leadConfig?: ListScrollConfigRequired['lead']
+  private lead = DEFAULT.lead
 
   constructor(
     element: HTMLElement,
@@ -138,6 +185,23 @@ export class ListScroll {
     this.driver = createListMotionDriver(mode, this.content, this.requestFrame)
   }
 
+  private syncAnimation(config: ListScrollConfigRequired['animation']): boolean {
+    if (config !== this.animationConfig) {
+      this.animation = resolveScrollAnimation(config)
+      this.animationConfig = config
+      this.animationDirty = true
+    }
+
+    return this.animationDirty
+  }
+
+  private syncLeadConfig(config: ListScrollConfigRequired['lead']) {
+    if (config !== this.leadConfig) {
+      this.lead = resolveScrollLead(config)
+      this.leadConfig = config
+    }
+  }
+
   /**
    * Zero-based row used as the viewport anchor.
    */
@@ -153,10 +217,84 @@ export class ListScroll {
   }
 
   /**
-   * Synchronizes manual browsing state and the automatic following anchor.
+   * Whether the active motion driver still requires host animation frames.
    */
-  update(activeIndex: number | undefined, lineCount: number, resume: ListScrollConfigRequired['resume']) {
-    this.input.update(activeIndex, lineCount, resume)
+  get isAnimating(): boolean {
+    return this.driver.isActive
+  }
+
+  /**
+   * Whether the trailing visible row tracked for motion-gated lead transitions is still moving.
+   */
+  isMoving(): boolean {
+    return this.driver.isMoving()
+  }
+
+  /**
+   * Synchronizes manual browsing state and the automatic following anchor, applying lead tracking when enabled.
+   */
+  update(options: ScrollLeadSyncOptions): ScrollLeadResult {
+    const { activeIndex, lineCount, timings, lyricTime, playing, config, reset } = options
+    this.syncAnimation(config.animation)
+    this.syncLeadConfig(config.lead)
+
+    if (activeIndex === undefined) {
+      this.tracker.reset()
+      this.input.update(undefined, lineCount, config.resume)
+      return { anchor: this.input.index, nextLyricTime: Infinity, changed: false }
+    }
+
+    if (this.lead.mode === 'none') {
+      this.tracker.reset()
+      this.input.update(activeIndex, lineCount, config.resume)
+      return { anchor: this.input.index, nextLyricTime: Infinity, changed: false }
+    }
+
+    if (this.input.isBrowsing) {
+      this.input.update(activeIndex, lineCount, config.resume)
+      return { anchor: this.input.index, nextLyricTime: Infinity, changed: false }
+    }
+
+    const result = this.tracker.update({
+      timings,
+      lyricTime,
+      playing,
+      fallbackAnchor: activeIndex,
+      lead: this.lead,
+      animation: this.animation,
+      transitionBusy: this.driver.isMoving(),
+      reset,
+    })
+    this.input.update(result.anchor, lineCount, config.resume)
+    return result
+  }
+
+  /**
+   * Advances lead-time anchor tracking during frame or timer wakeups without mutating `LyricPlayer`.
+   */
+  advanceLead(lyricTime: number, playing: boolean, timings: readonly ScrollRowTiming[], config: ListScrollConfigRequired): ScrollLeadResult {
+    this.syncAnimation(config.animation)
+    this.syncLeadConfig(config.lead)
+
+    if (this.input.isBrowsing || timings.length === 0 || this.lead.mode === 'none') {
+      return { anchor: this.input.index, nextLyricTime: Infinity, changed: false }
+    }
+
+    const result = this.tracker.update({
+      timings,
+      lyricTime,
+      playing,
+      fallbackAnchor: this.input.index,
+      lead: this.lead,
+      animation: this.animation,
+      transitionBusy: this.driver.isMoving(),
+    })
+
+    if (result.changed) {
+      this.input.update(result.anchor, timings.length, config.resume)
+    }
+
+    return result
   }
 
   /**
@@ -182,11 +320,9 @@ export class ListScroll {
 
     let backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay)
     const wasScrolling = isScrollMotionEnabled(this.animation)
-    const configChanged = config.animation !== this.animationConfig
-    if (configChanged) {
-      this.animation = resolveScrollAnimation(config.animation)
-      this.animationConfig = config.animation
-    }
+    const configChanged = this.syncAnimation(config.animation)
+    this.animationDirty = false
+    this.syncLeadConfig(config.lead)
 
     const animation = this.animation
     const scrolling = isScrollMotionEnabled(animation)
@@ -222,8 +358,9 @@ export class ListScroll {
 
     const reason = driverChanged && targetUnchanged && options.reason === 'follow' ? 'resume' : options.reason
     const cascade = animation.schedule.cascade
-    const needsCurrentPositions =
-      !stationary && scrolling && reason === 'follow' && animation.schedule.mode === 'cascade' && (cascade.origin === 'viewport' || !cascade.bounded)
+    const trackBlocker = this.lead.mode !== 'none' && this.lead.gate === 'motion'
+    const needsCascadePositions = animation.schedule.mode === 'cascade' && (cascade.origin === 'viewport' || !cascade.bounded)
+    const needsCurrentPositions = !stationary && scrolling && reason === 'follow' && (needsCascadePositions || trackBlocker)
     const plan = createRowTimingPlan(animation, {
       reason,
       anchor: index,
@@ -232,6 +369,8 @@ export class ListScroll {
       backgroundDelay,
       timings: options.timings,
       lyricTime: options.lyricTime,
+      leadBackoff: this.lead.mode !== 'none' ? this.lead.backoff : 0,
+      trackBlocker,
       rows,
       offset,
       viewportHeight: height,
@@ -276,9 +415,13 @@ export class ListScroll {
    */
   clear(rows: readonly LayoutRow[]) {
     this.resetMotion(rows)
+    this.tracker.reset()
     this.delayUntil = 0
     this.animationConfig = undefined
     this.animation = DEFAULT.animation
+    this.animationDirty = false
+    this.leadConfig = undefined
+    this.lead = DEFAULT.lead
   }
 
   /**

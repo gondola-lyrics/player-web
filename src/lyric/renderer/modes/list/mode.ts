@@ -588,7 +588,17 @@ export class ListMode implements RenderMode {
     }
 
     const activeIndex = follow ? (activeIndexes[0] ?? 0) : undefined
-    this.scroll.update(activeIndex, this.lines.length, list.scroll.resume)
+    const lyricTime = this.host.player.currentTime + this.host.player.currentOffset
+    const returningFromBrowse = wasBrowsing && !this.scroll.isBrowsing
+    this.scroll.update({
+      activeIndex,
+      lineCount: this.lines.length,
+      timings: this.lineTimings,
+      lyricTime,
+      playing: currentPlaying,
+      config: list.scroll,
+      reset: changes.lyric || changes.seek || changes.time || returningFromBrowse || !wasFollowing,
+    })
     this.browsing = this.scroll.isBrowsing
 
     this.updateAlignment()
@@ -631,7 +641,8 @@ export class ListMode implements RenderMode {
       return { nextLyricTime: Infinity, animating: false }
     }
 
-    const next = this.timeline.updateTime(lyricTime, this.host.player.currentPlaying)
+    const playing = this.host.player.currentPlaying
+    const next = this.timeline.updateTime(lyricTime, playing)
     if (this.timeBackgroundsDirty) {
       this.updateBackgrounds()
       if (this.positionsDirty) {
@@ -643,8 +654,18 @@ export class ListMode implements RenderMode {
       this.updateBlur()
     }
 
-    const animating = this.scroll?.step(now) ?? false
-    return { nextLyricTime: next, animating }
+    const stepped = this.scroll?.step(now) ?? false
+    let leadNext = Infinity
+    if (this.scroll && this.following && !this.scroll.isBrowsing) {
+      const lead = this.scroll.advanceLead(lyricTime, playing, this.lineTimings, this.config.current.scroll)
+      leadNext = lead.nextLyricTime
+      if (lead.changed) {
+        this.positionLines('follow')
+      }
+    }
+
+    const animating = stepped || (this.scroll?.isAnimating ?? false)
+    return { nextLyricTime: Math.min(next, leadNext), animating }
   }
 
   /**

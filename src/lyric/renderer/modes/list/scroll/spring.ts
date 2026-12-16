@@ -9,6 +9,7 @@ const POSITION_EPSILON = 0.05
 const VELOCITY_EPSILON = 0.5
 const ACCELERATION_EPSILON = 5
 const BATCH_SETTLE_THRESHOLD = 0.001
+const CONTINUOUS_LEAD_THRESHOLD = 0.00073
 const MIN_FIT_DURATION_SECONDS = 0.01
 const MAX_FIT_DURATION_SECONDS = 10
 const DEFAULT_FIT_DURATION_SECONDS = 0.2
@@ -47,6 +48,20 @@ export const estimateBatchDurationMs = (responseMs: number, dampingRatio: number
   const seconds = -((-1 - a + correction * -5.950609937518595) * omega + omega) / (omega * omega)
 
   return Math.max(MIN_SPRING_RESPONSE, seconds * 1000)
+}
+
+/**
+ * Estimates lead time in milliseconds for a continuous analytic spring using a 0.00073 envelope threshold.
+ */
+export const estimateContinuousLeadMs = (responseMs: number, dampingRatio: number): number => {
+  const omega = resolveOmega(responseMs)
+  const zeta = resolveDampingRatio(dampingRatio)
+  const seconds =
+    zeta >= 1
+      ? -Math.log(CONTINUOUS_LEAD_THRESHOLD) / (omega * zeta)
+      : Math.log(1 / (Math.sqrt(1 - zeta * zeta) * CONTINUOUS_LEAD_THRESHOLD)) / (omega * zeta)
+
+  return Math.max(0, seconds * 1000)
 }
 
 /**

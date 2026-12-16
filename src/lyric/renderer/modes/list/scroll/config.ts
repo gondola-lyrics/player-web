@@ -4,6 +4,8 @@ export type ListScrollDriverMode = 'transition' | 'spring'
 export type ListScrollSpringRetargetMode = 'continuous' | 'batch'
 export type ListScrollScheduleMode = 'uniform' | 'ripple' | 'cascade'
 export type ListScrollCascadeOrigin = 'anchor' | 'viewport'
+export type ListScrollLeadMode = 'none' | 'fixed' | 'auto'
+export type ListScrollLeadGateMode = 'none' | 'lock' | 'motion'
 
 /**
  * CSS motion shared by all rows, independently of their start times.
@@ -296,6 +298,48 @@ export interface ListScrollResumeConfig {
 }
 
 /**
+ * Advances the scroll target ahead of playback without altering `LyricPlayer` timing or word highlights.
+ */
+export interface ListScrollLeadConfig {
+  /**
+   * Selects how lead time is computed for automatic following:
+   * - `'none'` follows `LyricPlayer` active rows directly;
+   * - `'fixed'` uses the configured `time` in milliseconds;
+   * - `'auto'` estimates lead time from the active scroll motion parameters.
+   * Invalid runtime values fall back to `'none'`.
+   *
+   * @default 'none'
+   */
+  mode?: ListScrollLeadMode
+
+  /**
+   * Fixed lead time in milliseconds used when `mode` is `'fixed'`; negative values clamp to zero.
+   *
+   * @default 0
+   */
+  time?: number
+
+  /**
+   * End-of-line backoff window in milliseconds; advancing early requires reaching `current.end - backoff`.
+   * Negative values clamp to zero.
+   *
+   * @default 500
+   */
+  backoff?: number
+
+  /**
+   * Gate controlling rapid consecutive lead transitions:
+   * - `'none'` applies no extra gate;
+   * - `'lock'` holds a brief lock window after each lead advance;
+   * - `'motion'` waits until the previous wave's trailing visible row finishes moving.
+   * Invalid runtime values fall back to `'none'`.
+   *
+   * @default 'none'
+   */
+  gate?: ListScrollLeadGateMode
+}
+
+/**
  * Automatic following, manual browsing, and scroll transitions.
  */
 export interface ListScrollConfig {
@@ -314,6 +358,11 @@ export interface ListScrollConfig {
   anchor?: number
 
   /**
+   * Lead-time tracking and transition gating for automatic following.
+   */
+  lead?: ListScrollLeadConfig
+
+  /**
    * Automatic return to the playback anchor after manual browsing.
    */
   resume?: ListScrollResumeConfig
@@ -329,6 +378,7 @@ export type ListScrollConfigRequired = DeepRequired<ListScrollConfig>
 export const DEFAULT: ListScrollConfigRequired = Object.freeze({
   follow: true,
   anchor: 50,
+  lead: Object.freeze({ mode: 'none', time: 0, backoff: 500, gate: 'none' }),
   resume: Object.freeze({ enabled: true, delay: 3000 }),
   animation: Object.freeze({
     enabled: true,

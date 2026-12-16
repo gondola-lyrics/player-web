@@ -35,6 +35,16 @@ export interface ListMotionDriver {
   readonly mode: ListScrollDriverMode
 
   /**
+   * Whether the driver currently needs frame stepping from the host animation loop.
+   */
+  readonly isActive: boolean
+
+  /**
+   * Whether the trailing visible row tracked for motion-gated lead transitions is still moving.
+   */
+  isMoving(): boolean
+
+  /**
    * Snaps every row immediately to its target position and cancels any active or delayed motion.
    */
   snap(rows: readonly LayoutRow[], offset: number): void
@@ -132,6 +142,7 @@ const parseTranslateY = (value: string): number | undefined => {
  */
 export class TransitionDriver implements ListMotionDriver {
   readonly mode = 'transition' as const
+  readonly isActive = false
 
   private readonly motionPatch: LineVisualStyle = { translateY: 0, transitionDelay: null }
   private readonly translatePatch: LineVisualStyle = { translateY: 0 }
@@ -232,6 +243,10 @@ export class TransitionDriver implements ListMotionDriver {
     return false
   }
 
+  isMoving(): boolean {
+    return false
+  }
+
   readPositions(rows: readonly LayoutRow[]): (number | undefined)[] {
     const view = this.content.ownerDocument.defaultView
     if (!view) {
@@ -292,6 +307,7 @@ export class SpringDriver implements ListMotionDriver {
   private readonly translatePatch: LineVisualStyle = { translateY: 0, promoting: false }
   private readonly clearPromotePatch: LineVisualStyle = { promoting: false }
   private rows: SpringRowState[] = []
+  private blocker?: SpringRowState
   private lastTime?: number
   private active = false
 
@@ -299,6 +315,14 @@ export class SpringDriver implements ListMotionDriver {
     private readonly content: HTMLElement,
     private readonly requestFrame: () => void,
   ) {}
+
+  get isActive(): boolean {
+    return this.active
+  }
+
+  isMoving(): boolean {
+    return this.blocker !== undefined && this.blocker.channel.isActive
+  }
 
   private now(): number {
     return this.content.ownerDocument.defaultView?.performance.now() ?? performance.now()
@@ -358,7 +382,10 @@ export class SpringDriver implements ListMotionDriver {
 
     this.active = hasActive
     if (!hasActive) {
+      this.blocker = undefined
       this.lastTime = undefined
+    } else if (this.blocker && !this.blocker.channel.isActive) {
+      this.blocker = undefined
     }
 
     return hasActive
@@ -373,6 +400,7 @@ export class SpringDriver implements ListMotionDriver {
       this.writePosition(state)
     }
 
+    this.blocker = undefined
     this.active = false
     this.lastTime = undefined
   }
@@ -403,6 +431,11 @@ export class SpringDriver implements ListMotionDriver {
 
       this.writePosition(state)
       hasActive ||= state.channel.isActive
+    }
+
+    this.blocker = plan.blockerIndex !== undefined ? this.rows[plan.blockerIndex] : undefined
+    if (this.blocker && !this.blocker.channel.isActive) {
+      this.blocker = undefined
     }
 
     this.active = hasActive
@@ -452,6 +485,7 @@ export class SpringDriver implements ListMotionDriver {
       this.writePosition(state)
     }
 
+    this.blocker = undefined
     this.active = false
     this.lastTime = undefined
   }
@@ -498,6 +532,7 @@ export class SpringDriver implements ListMotionDriver {
       this.rows.push(state)
     }
 
+    this.blocker = undefined
     this.active = false
     this.lastTime = undefined
   }
@@ -508,6 +543,7 @@ export class SpringDriver implements ListMotionDriver {
     }
 
     this.rows = []
+    this.blocker = undefined
     this.active = false
     this.lastTime = undefined
   }
