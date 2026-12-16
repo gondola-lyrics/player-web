@@ -11,6 +11,7 @@ import ContentOrder from '../content-order.vue'
 
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
 type ListScrollDriverMode = ListMode['config']['current']['scroll']['animation']['driver']['mode']
+type ListScrollSpringRetargetMode = ListMode['config']['current']['scroll']['animation']['driver']['spring']['retarget']
 type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
 type ListScrollCascadeOrigin = ListMode['config']['current']['scroll']['animation']['schedule']['cascade']['origin']
 type SpringAdaptiveNumberField = 'minGap' | 'maxGap' | 'minResponse' | 'maxResponse' | 'minDampingRatio' | 'maxDampingRatio'
@@ -98,6 +99,21 @@ const scrollDriverMode = computed<ListScrollDriverMode>(() => {
 
 const springAdaptive = computed(() => {
   return scrollAnimation.value.driver.spring.adaptive
+})
+
+const springRetarget = computed<ListScrollSpringRetargetMode>(() => {
+  return scrollAnimation.value.driver.spring.retarget === 'batch' ? 'batch' : 'continuous'
+})
+
+const springRetargetModes = computed(() => {
+  return [
+    { value: 'continuous', label: props.i18n.t('settings.scrollAnimation.retargetContinuous') },
+    { value: 'batch', label: props.i18n.t('settings.scrollAnimation.retargetBatch') },
+  ]
+})
+
+const springCompress = computed(() => {
+  return scrollAnimation.value.driver.spring.compress
 })
 
 const scrollDrivers = computed(() => {
@@ -387,6 +403,26 @@ const updateScrollSpringAdaptiveNumber = (field: SpringAdaptiveNumberField, valu
   if (isFiniteNumber(value)) {
     scrollAnimationConfig.value.merge(`driver.spring.adaptive.${field}`, value)
   }
+}
+
+const updateScrollSpringRetarget = (value: unknown) => {
+  if (value === 'continuous' || value === 'batch') {
+    scrollAnimationConfig.value.merge('driver.spring.retarget', value)
+  }
+}
+
+const updateScrollSpringCompress = (enabled: boolean) => {
+  scrollAnimationConfig.value.merge('driver.spring.compress.enabled', enabled)
+}
+
+const updateScrollSpringCompressMinDuration = (value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollAnimationConfig.value.merge('driver.spring.compress.minDuration', value)
+  }
+}
+
+const updateScrollSpringCompressCancelStagger = (enabled: boolean) => {
+  scrollAnimationConfig.value.merge('driver.spring.compress.cancelStagger', enabled)
 }
 
 const updateScrollSchedule = (value: unknown) => {
@@ -862,6 +898,56 @@ const updateScrollCascadeBounded = (bounded: boolean) => {
                 </NFormItem>
               </div>
               <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.adaptiveHint') }}</div>
+            </template>
+            <NFormItem :label="i18n.t('settings.scrollAnimation.retarget')">
+              <div class="full-width">
+                <NSelect
+                  :value="springRetarget"
+                  :options="springRetargetModes"
+                  :disabled="!scrollAnimation.enabled"
+                  :aria-label="i18n.t('settings.scrollAnimation.retarget')"
+                  @update:value="updateScrollSpringRetarget"
+                />
+                <div class="field-hint">
+                  {{
+                    i18n.t(
+                      springRetarget === 'batch' ? 'settings.scrollAnimation.retargetBatchHint' : 'settings.scrollAnimation.retargetContinuousHint',
+                    )
+                  }}
+                </div>
+              </div>
+            </NFormItem>
+            <NFormItem :label="i18n.t('settings.scrollAnimation.compress')">
+              <NSwitch
+                :value="springCompress.enabled"
+                :disabled="!scrollAnimation.enabled"
+                :aria-label="i18n.t('settings.scrollAnimation.compress')"
+                @update:value="updateScrollSpringCompress"
+              />
+            </NFormItem>
+            <template v-if="springCompress.enabled">
+              <div class="field-pair">
+                <NFormItem :label="i18n.t('settings.scrollAnimation.compressMinDuration')">
+                  <NInputNumber
+                    :value="springCompress.minDuration"
+                    :disabled="!scrollAnimation.enabled"
+                    :min="10"
+                    :step="20"
+                    :precision="0"
+                    :aria-label="i18n.t('settings.scrollAnimation.compressMinDuration')"
+                    @update:value="updateScrollSpringCompressMinDuration"
+                  />
+                </NFormItem>
+                <NFormItem :label="i18n.t('settings.scrollAnimation.compressCancelStagger')">
+                  <NSwitch
+                    :value="springCompress.cancelStagger"
+                    :disabled="!scrollAnimation.enabled"
+                    :aria-label="i18n.t('settings.scrollAnimation.compressCancelStagger')"
+                    @update:value="updateScrollSpringCompressCancelStagger"
+                  />
+                </NFormItem>
+              </div>
+              <div class="field-hint reset-hint">{{ i18n.t('settings.scrollAnimation.compressHint') }}</div>
             </template>
           </template>
         </div>
