@@ -10,6 +10,8 @@ import { computed } from 'vue'
 import ContentOrder from '../content-order.vue'
 
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
+type ListScrollLeadMode = ListMode['config']['current']['scroll']['lead']['mode']
+type ListScrollLeadGateMode = ListMode['config']['current']['scroll']['lead']['gate']
 type ListScrollDriverMode = ListMode['config']['current']['scroll']['animation']['driver']['mode']
 type ListScrollSpringRetargetMode = ListMode['config']['current']['scroll']['animation']['driver']['spring']['retarget']
 type ListScrollScheduleMode = ListMode['config']['current']['scroll']['animation']['schedule']['mode']
@@ -83,6 +85,46 @@ const drivers = computed(() => {
     { value: 'animation', label: props.i18n.t('settings.animation') },
     { value: 'timer', label: props.i18n.t('settings.timer') },
   ]
+})
+
+const scrollLead = computed(() => {
+  return list.value.scroll.lead
+})
+
+const scrollLeadMode = computed<ListScrollLeadMode>(() => {
+  const mode = scrollLead.value.mode
+  return mode === 'fixed' || mode === 'auto' ? mode : 'none'
+})
+
+const scrollLeadGate = computed<ListScrollLeadGateMode>(() => {
+  const gate = scrollLead.value.gate
+  return gate === 'lock' || gate === 'motion' ? gate : 'none'
+})
+
+const scrollLeadModes = computed(() => {
+  return (['none', 'fixed', 'auto'] as const).map((mode) => {
+    return { value: mode, label: props.i18n.t(`settings.scrollLead.${mode}`) }
+  })
+})
+
+const scrollLeadGates = computed(() => {
+  return [
+    { value: 'none', label: props.i18n.t('settings.scrollLead.gateNone') },
+    { value: 'lock', label: props.i18n.t('settings.scrollLead.gateLock') },
+    { value: 'motion', label: props.i18n.t('settings.scrollLead.gateMotion') },
+  ]
+})
+
+const scrollLeadGateHint = computed(() => {
+  if (scrollLeadGate.value === 'lock') {
+    return props.i18n.t('settings.scrollLead.gateLockHint')
+  }
+
+  if (scrollLeadGate.value === 'motion') {
+    return props.i18n.t('settings.scrollLead.gateMotionHint')
+  }
+
+  return props.i18n.t('settings.scrollLead.gateNoneHint')
 })
 
 const scrollAnimation = computed(() => {
@@ -350,6 +392,24 @@ const updateFollow = (value: boolean) => {
 const updateAnchor = (value: number | null) => {
   if (isFiniteNumber(value)) {
     scrollConfig.value.merge('anchor', value)
+  }
+}
+
+const updateScrollLeadMode = (value: unknown) => {
+  if (value === 'none' || value === 'fixed' || value === 'auto') {
+    scrollConfig.value.merge('lead.mode', value)
+  }
+}
+
+const updateScrollLeadNumber = (field: 'time' | 'backoff', value: number | null) => {
+  if (isFiniteNumber(value)) {
+    scrollConfig.value.merge(`lead.${field}`, value)
+  }
+}
+
+const updateScrollLeadGate = (value: unknown) => {
+  if (value === 'none' || value === 'lock' || value === 'motion') {
+    scrollConfig.value.merge('lead.gate', value)
   }
 }
 
@@ -738,6 +798,67 @@ const updateScrollCascadeBounded = (bounded: boolean) => {
         <NFormItem :label="i18n.t('settings.anchor')">
           <NInputNumber :value="list.scroll.anchor" :min="0" :max="100" @update:value="updateAnchor" />
         </NFormItem>
+        <NFormItem :label="i18n.t('settings.scrollLead.mode')">
+          <div class="full-width">
+            <NSelect
+              :value="scrollLeadMode"
+              :options="scrollLeadModes"
+              :disabled="!list.scroll.follow"
+              :aria-label="i18n.t('settings.scrollLead.mode')"
+              @update:value="updateScrollLeadMode"
+            />
+            <div class="field-hint">{{ i18n.t(`settings.scrollLead.${scrollLeadMode}Hint`) }}</div>
+          </div>
+        </NFormItem>
+        <template v-if="scrollLeadMode !== 'none'">
+          <div v-if="scrollLeadMode === 'fixed'" class="field-pair">
+            <NFormItem :label="i18n.t('settings.scrollLead.time')">
+              <NInputNumber
+                :value="scrollLead.time"
+                :disabled="!list.scroll.follow"
+                :min="0"
+                :step="50"
+                :precision="0"
+                :aria-label="i18n.t('settings.scrollLead.time')"
+                @update:value="updateScrollLeadNumber('time', $event)"
+              />
+            </NFormItem>
+            <NFormItem :label="i18n.t('settings.scrollLead.backoff')">
+              <NInputNumber
+                :value="scrollLead.backoff"
+                :disabled="!list.scroll.follow"
+                :min="0"
+                :step="50"
+                :precision="0"
+                :aria-label="i18n.t('settings.scrollLead.backoff')"
+                @update:value="updateScrollLeadNumber('backoff', $event)"
+              />
+            </NFormItem>
+          </div>
+          <NFormItem v-else :label="i18n.t('settings.scrollLead.backoff')">
+            <NInputNumber
+              :value="scrollLead.backoff"
+              :disabled="!list.scroll.follow"
+              :min="0"
+              :step="50"
+              :precision="0"
+              :aria-label="i18n.t('settings.scrollLead.backoff')"
+              @update:value="updateScrollLeadNumber('backoff', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.scrollLead.gate')">
+            <div class="full-width">
+              <NSelect
+                :value="scrollLeadGate"
+                :options="scrollLeadGates"
+                :disabled="!list.scroll.follow"
+                :aria-label="i18n.t('settings.scrollLead.gate')"
+                @update:value="updateScrollLeadGate"
+              />
+              <div class="field-hint">{{ scrollLeadGateHint }}</div>
+            </div>
+          </NFormItem>
+        </template>
         <NFormItem :label="i18n.t('settings.autoResume')">
           <NSwitch :value="list.scroll.resume.enabled" @update:value="updateAutoResume" />
         </NFormItem>
