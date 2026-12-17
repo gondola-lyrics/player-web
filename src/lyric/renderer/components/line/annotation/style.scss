@@ -4,7 +4,12 @@
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  transition: opacity 0.6s ease;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 0.6s ease,
+      color 0.6s ease;
+  }
 }
 
 @each $kind in roman, translate {
@@ -20,7 +25,6 @@
 
     &[active] > .#{build-class-name('annotation-#{$kind}')} {
       @include apply-line-style('annotation-#{$kind}-active', currentColor, 1);
-      transition-duration: 0s;
     }
   }
 }
