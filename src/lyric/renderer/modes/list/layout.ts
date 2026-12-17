@@ -109,6 +109,7 @@ export class ListLayout {
   measure(lines: readonly LineElement[]) {
     this.measuredRows = lines.map((line) => {
       const measured = line.measure()
+      const collapsedInterlude = line.isInterlude && !line.interludeExpanded
       return {
         line,
         element: line.element,
@@ -116,27 +117,41 @@ export class ListLayout {
         ...measured,
         top: 0,
         anchor: 0,
-        size: Math.max(0, measured.height - (line.backgroundExpanded ? 0 : measured.backgroundHeight)),
+        size: collapsedInterlude ? 0 : Math.max(0, measured.height - (line.backgroundExpanded ? 0 : measured.backgroundHeight)),
       }
     })
     this.revision++
   }
 
   /**
-   * Repositions rows from cached dimensions without measuring text during background transitions.
+   * Repositions rows from cached dimensions without measuring text during background or interlude transitions.
    */
   arrange(gap: number) {
     let top = 0
+    let hasVisible = false
 
     for (const row of this.measuredRows) {
+      if (row.line.isInterlude && !row.line.interludeExpanded) {
+        // Collapsed interludes take neither vertical height nor an extra row gap between adjacent vocal lines.
+        row.top = top
+        row.anchor = top
+        row.size = 0
+        continue
+      }
+
+      if (hasVisible) {
+        top += gap
+      }
+
       const size = Math.max(0, row.height - (row.line.backgroundExpanded ? 0 : row.backgroundHeight))
       row.top = top
       row.anchor = top + row.anchorY
       row.size = size
-      top += size + gap
+      top += size
+      hasVisible = true
     }
 
-    this.totalHeight = Math.max(0, top - gap)
+    this.totalHeight = top
     this.revision++
   }
 

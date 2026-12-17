@@ -48,24 +48,34 @@ export class ListBlur {
     }
 
     const enabled = config.enabled && options.follow && !options.browsing && max > 0
+    const ranks: number[] = []
     const focused: number[] = []
-    if (enabled) {
-      for (const [index, line] of lines.entries()) {
-        if (line.isFocused) {
-          focused.push(index)
+    let visualRank = 0
+    for (const line of lines) {
+      const collapsed = line.isInterlude && !line.interludeExpanded
+      ranks.push(visualRank)
+      if (!collapsed) {
+        if (enabled && line.isFocused) {
+          focused.push(visualRank)
         }
+        visualRank++
       }
     }
 
     let previous = -Infinity
     let next = 0
     for (const [index, line] of lines.entries()) {
-      if (focused[next] === index) {
-        previous = index
+      const rank = ranks[index]!
+      while (next < focused.length && focused[next]! < rank) {
+        previous = focused[next]!
+        next++
+      }
+      if (focused[next] === rank) {
+        previous = rank
         next++
       }
 
-      const distance = Math.min(index - previous, (focused[next] ?? Infinity) - index)
+      const distance = Math.min(rank - previous, (focused[next] ?? Infinity) - rank)
       const normalized = distance / spread
       const radius = focused.length > 0 ? max * (1 - Math.exp(-(normalized * normalized) / 2)) : 0
       this.stylePatch.blur = Math.min(max, Number(radius.toFixed(2)))

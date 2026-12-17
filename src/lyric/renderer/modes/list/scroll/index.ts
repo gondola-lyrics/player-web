@@ -151,8 +151,9 @@ export class ListScroll {
     private readonly content: HTMLElement,
     requestUpdate: () => void,
     private readonly requestFrame: () => void,
+    isBrowsable?: (index: number) => boolean,
   ) {
-    this.input = new ScrollInput(element, requestUpdate)
+    this.input = new ScrollInput(element, requestUpdate, isBrowsable)
     this.driver = createListMotionDriver(DEFAULT.animation.driver.mode, content, requestFrame)
   }
 

@@ -21,6 +21,7 @@ export class ScrollInput {
   constructor(
     private readonly element: HTMLElement,
     private readonly requestUpdate: () => void,
+    private readonly isBrowsable?: (index: number) => boolean,
   ) {
     element.addEventListener('wheel', this.handleWheel, { passive: false })
     element.addEventListener('pointerdown', this.handlePointerDown, { capture: true, passive: true })
@@ -63,7 +64,7 @@ export class ScrollInput {
     }
 
     event.preventDefault()
-    this.browse(this.anchorIndex + Math.sign(event.deltaY))
+    this.browse(this.stepIndex(Math.sign(event.deltaY)))
   }
 
   private handlePointerDown = (event: PointerEvent) => {
@@ -104,7 +105,7 @@ export class ScrollInput {
 
     event.preventDefault()
     this.touchY -= steps * TOUCH_STEP
-    this.browse(this.anchorIndex + steps)
+    this.browse(this.stepIndex(steps))
   }
 
   private handleTouchEnd = (event: TouchEvent) => {
@@ -162,6 +163,29 @@ export class ScrollInput {
 
   private clamp(index: number): number {
     return Math.max(0, Math.min(index, this.lineCount - 1))
+  }
+
+  private stepIndex(steps: number): number {
+    if (!this.isBrowsable || steps === 0) {
+      return this.clamp(this.anchorIndex + steps)
+    }
+
+    const direction = Math.sign(steps)
+    const remaining = Math.abs(steps)
+    let target = this.anchorIndex
+
+    for (let step = 0; step < remaining; step++) {
+      let candidate = target + direction
+      while (candidate >= 0 && candidate < this.lineCount && !this.isBrowsable(candidate)) {
+        candidate += direction
+      }
+      if (candidate < 0 || candidate >= this.lineCount) {
+        break
+      }
+      target = candidate
+    }
+
+    return target
   }
 
   /**

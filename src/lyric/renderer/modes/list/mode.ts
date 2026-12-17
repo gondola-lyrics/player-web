@@ -59,6 +59,9 @@ export class ListMode implements RenderMode {
   private positionDelay = 0
   private backgroundsDirty = true
   private timeBackgroundsDirty = false
+  private interludesDirty = true
+  private timeInterludesDirty = false
+  private motionDirty = false
   private blurDirty = true
   private timeBlurDirty = false
   private lineStateDirty = true
@@ -103,20 +106,33 @@ export class ListMode implements RenderMode {
     }
     this.blurDirty = true
     this.backgroundsDirty = true
+    this.interludesDirty = true
 
     // Wait for the player's active-lines update when a new main line starts ahead of it so expansion and follow scroll commit together.
     const deferUntilPlayerSync =
       this.following && !this.browsing && this.host?.player.currentPlaying === true && !this.activeIndexes.has(index) && line?.isMainActive === true
     if (!deferUntilPlayerSync) {
       this.timeBackgroundsDirty = true
+      this.timeInterludesDirty = true
       this.timeBlurDirty = true
     }
   }
 
+  private handleInterludeOutroFade = () => {
+    this.interludesDirty = true
+    this.timeInterludesDirty = true
+  }
+
   private handleMotionChange = () => {
     if (this.host && !this.isDisposed) {
+      this.motionDirty = true
       this.host.requestUpdate()
     }
+  }
+
+  private isRowBrowsable = (index: number): boolean => {
+    const line = this.lines[index]
+    return line !== undefined && (!line.isInterlude || line.interludeExpanded)
   }
 
   private handleLineClick = (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => {
@@ -146,7 +162,7 @@ export class ListMode implements RenderMode {
     }
 
     const { document, player } = this.host
-    const display = resolveContentDisplay(this.config.current.content)
+    const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true)
     this.lines = player.currentInfo.lines.map((line, index) => {
       return new LineElement(
         document,
@@ -158,6 +174,7 @@ export class ListMode implements RenderMode {
           contextMenu: this.handleLineContextMenu,
         },
         this.handleActiveChange,
+        this.handleInterludeOutroFade,
       )
     })
     this.lineTimings = player.currentInfo.lines.map((line) => {
@@ -177,6 +194,9 @@ export class ListMode implements RenderMode {
     this.lineStateDirty = true
     this.backgroundsDirty = true
     this.timeBackgroundsDirty = false
+    this.interludesDirty = true
+    this.timeInterludesDirty = false
+    this.motionDirty = false
     this.blurDirty = true
     this.timeBlurDirty = false
     this.layoutDirty = true
@@ -246,13 +266,14 @@ export class ListMode implements RenderMode {
     let timeCuesChanged = changes.lyric
     if (changes.lyric) {
       this.rebuildLines()
-    } else if (configChanges.has('content')) {
-      const display = resolveContentDisplay(this.config.current.content)
+    } else if (configChanges.has('content') || this.motionDirty) {
+      const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true)
       for (const line of this.lines) {
         const changed = line.updateConfig(display)
         this.layoutDirty ||= changed.layout
         timeCuesChanged ||= changed.timeCues
       }
+      this.motionDirty = false
     }
 
     if (timeCuesChanged) {
@@ -366,6 +387,40 @@ export class ListMode implements RenderMode {
     this.showAllBackgrounds = showAll
     this.backgroundsDirty = false
     this.timeBackgroundsDirty = false
+  }
+
+  private updateInterludes(): boolean {
+    if (!this.scroll) {
+      return false
+    }
+
+    const collapse = this.config.current.content.interlude.collapse
+    const autoFollow = this.following && !this.scroll.isBrowsing
+    const leadAnchor = autoFollow ? this.scroll.index : -1
+    let changed = false
+
+    for (const [index, line] of this.lines.entries()) {
+      if (!line.isInterlude) {
+        continue
+      }
+
+      const activeByLead = leadAnchor === index
+      const activeByPlayback = line.isFocused && (!autoFollow || !line.isInterludeOutroFaded || activeByLead)
+      const expanded = !collapse || activeByLead || activeByPlayback
+      if (line.updateInterlude(expanded)) {
+        changed = true
+        this.positionsDirty = true
+        this.blurDirty = true
+        this.timeBlurDirty = true
+        if (expanded) {
+          this.timeline.wake(line.interludeTimeCues)
+        }
+      }
+    }
+
+    this.interludesDirty = false
+    this.timeInterludesDirty = false
+    return changed
   }
 
   private resolvePositionReason(wasBrowsing: boolean, previousAnchor: number): ListLayoutReason {
@@ -496,7 +551,7 @@ export class ListMode implements RenderMode {
     this.element = element
     this.content = content
     this.layout = new ListLayout()
-    this.scroll = new ListScroll(element, content, host.requestUpdate, host.requestFrame)
+    this.scroll = new ListScroll(element, content, host.requestUpdate, host.requestFrame, this.isRowBrowsable)
     this.blur = new ListBlur(content)
     this.observer = new ResizeObserver(this.handleSizeChange)
     this.fonts = document.fonts
@@ -514,6 +569,9 @@ export class ListMode implements RenderMode {
     this.positionDelay = 0
     this.backgroundsDirty = true
     this.timeBackgroundsDirty = false
+    this.interludesDirty = true
+    this.timeInterludesDirty = false
+    this.motionDirty = false
     this.blurDirty = true
     this.timeBlurDirty = false
     this.lineStateDirty = true
@@ -564,6 +622,8 @@ export class ListMode implements RenderMode {
       !this.layoutDirty &&
       !this.positionsDirty &&
       !this.backgroundsDirty &&
+      !this.interludesDirty &&
+      !this.motionDirty &&
       !this.blurDirty &&
       [...configChanges].every((key) => {
         return key === 'interaction' || key.startsWith('interaction.')
@@ -614,6 +674,17 @@ export class ListMode implements RenderMode {
       this.updateBackgrounds(immediateBackgrounds)
     }
 
+    if (
+      this.interludesDirty ||
+      this.scroll.index !== previousAnchor ||
+      this.following !== wasFollowing ||
+      this.browsing !== wasBrowsing ||
+      configChanges.has('content.interlude') ||
+      immediateBackgrounds
+    ) {
+      this.updateInterludes()
+    }
+
     const reason = this.resolvePositionReason(wasBrowsing, previousAnchor)
     this.updateLayout(changes, configChanges, reason)
 
@@ -642,29 +713,44 @@ export class ListMode implements RenderMode {
     }
 
     const playing = this.host.player.currentPlaying
-    const next = this.timeline.updateTime(lyricTime, playing)
+    let next = this.timeline.updateTime(lyricTime, playing, now)
     if (this.timeBackgroundsDirty) {
       this.updateBackgrounds()
-      if (this.positionsDirty) {
-        this.positionLines('background')
+    }
+
+    let interludeChanged = false
+    if (this.timeInterludesDirty) {
+      interludeChanged = this.updateInterludes()
+    }
+
+    const stepped = this.scroll?.step(now) ?? false
+    let leadNext = Infinity
+    let leadChanged = false
+    if (this.scroll && this.following && !this.scroll.isBrowsing) {
+      const lead = this.scroll.advanceLead(lyricTime, playing, this.lineTimings, this.config.current.scroll)
+      leadNext = lead.nextLyricTime
+      leadChanged = lead.changed
+      if (leadChanged) {
+        interludeChanged = this.updateInterludes() || interludeChanged
       }
+    }
+
+    if (leadChanged) {
+      this.positionLines('follow')
+    } else if (this.positionsDirty) {
+      this.positionLines('background')
+    }
+
+    if (interludeChanged) {
+      // Resample any newly expanded interlude cue on this tick so zero-delay starts never miss their first frame.
+      next = Math.min(next, this.timeline.updateTime(lyricTime, playing, now))
     }
 
     if (this.timeBlurDirty) {
       this.updateBlur()
     }
 
-    const stepped = this.scroll?.step(now) ?? false
-    let leadNext = Infinity
-    if (this.scroll && this.following && !this.scroll.isBrowsing) {
-      const lead = this.scroll.advanceLead(lyricTime, playing, this.lineTimings, this.config.current.scroll)
-      leadNext = lead.nextLyricTime
-      if (lead.changed) {
-        this.positionLines('follow')
-      }
-    }
-
-    const animating = stepped || (this.scroll?.isAnimating ?? false)
+    const animating = stepped || (this.scroll?.isAnimating ?? false) || this.timeline.isAnimating
     return { nextLyricTime: Math.min(next, leadNext), animating }
   }
 

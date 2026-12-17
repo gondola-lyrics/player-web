@@ -1,0 +1,48 @@
+@use '@root/lyric/renderer/style/css.scss' as *;
+
+.#{build-class-name('interlude')} {
+  $size: build-line-variable('line-interlude-dot-size', 12px);
+  $gap: build-line-variable('line-interlude-dot-gap', 8px);
+  $spread: build-line-variable('line-interlude-dot-spread', 1.3);
+
+  // Clamp each step's pivot offset to one dot pitch so shrinking never crosses the aligned edge.
+  @include set-line-variable('line-interlude-dot-step', min(calc(#{$size} * #{$spread}), calc(#{$size} + #{$gap})));
+
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.35em;
+  gap: $gap;
+
+  &:not([expanded]) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.#{build-class-name('interlude-dot')} {
+  $size: build-line-variable('line-interlude-dot-size', 12px);
+  $step: build-line-variable('line-interlude-dot-step', 15.6px);
+
+  display: block;
+  flex: none;
+  width: $size;
+  height: $size;
+  border-radius: 50%;
+  background-color: build-line-variable('line-interlude-dot-color', currentColor);
+  // Anchor left-aligned dots to x = 0 so breathing expands rightward without protruding past vocal text.
+  transform-origin: calc(-1 * build-line-variable('line-interlude-dot-index', 0) * #{$step}) 50%;
+}
+
+.#{build-class-name('wrapper')}[position='center'] .#{build-class-name('interlude-dot')} {
+  transform-origin: calc(
+      50% + build-line-variable('line-interlude-dot-size', 12px) * build-line-variable('line-interlude-dot-spread', 1.3) *
+        build-line-variable('line-interlude-dot-dir', 0)
+    )
+    50%;
+}
+
+.#{build-class-name('wrapper')}[position='right'] .#{build-class-name('interlude-dot')} {
+  $step: build-line-variable('line-interlude-dot-step', 15.6px);
+
+  transform-origin: calc(100% + build-line-variable('line-interlude-dot-reverse-index', 0) * #{$step}) 50%;
+}

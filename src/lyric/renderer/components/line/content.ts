@@ -4,6 +4,7 @@ import type { TimeCue } from '@root/lyric/renderer/timeline'
 import type { AnnotationConfig } from './annotation/config'
 import type { BackgroundConfigRequired } from './background/config'
 import type { ContentConfigRequired, ContentSlot, ContentUnit } from './config'
+import type { InterludeConfigRequired } from './interlude/config'
 
 import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
@@ -13,6 +14,7 @@ import { buildClassName } from '@root/lyric/renderer/style/css'
 
 import { AnnotationElement, resolveAnnotationText } from './annotation'
 import { DEFAULT_SORT } from './config'
+import { InterludeElement } from './interlude'
 
 export type LineInteractionHandler = (line: EnrichedLine | EnrichedLineBackground, index: number, event: MouseEvent) => void
 
@@ -29,6 +31,8 @@ export interface ContentDisplay {
   sort: readonly ContentSlot[]
   annotation: AnnotationConfig
   background: BackgroundConfigRequired
+  interlude: InterludeConfigRequired
+  reducedMotion: boolean
   effects: WordEffects
 }
 
@@ -45,11 +49,13 @@ const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
 /**
  * Normalizes a content configuration snapshot into the display settings consumed by line components.
  */
-export const resolveContentDisplay = (content: ContentConfigRequired): ContentDisplay => {
+export const resolveContentDisplay = (content: ContentConfigRequired, reducedMotion = false): ContentDisplay => {
   return {
     unit: content.unit,
     sort: resolveSort(content.sort),
     background: content.background,
+    interlude: content.interlude,
+    reducedMotion,
     annotation: content.annotation,
     effects: {
       mask: content.word.mask.enabled,
@@ -63,6 +69,7 @@ export class LineContentElement {
   readonly element: HTMLDivElement
 
   private readonly text: HTMLDivElement | null
+  private readonly interlude?: InterludeElement
   private readonly cues: TimeCue[] = []
   private readonly annotations = new Map<'roman' | 'translate', AnnotationElement>()
   private words?: TimedWords | null
@@ -80,16 +87,16 @@ export class LineContentElement {
     private readonly interactions: LineInteractions,
     private readonly onActiveChange: (index: number) => void,
     private readonly background = false,
+    onInterludeOutroFade?: (index: number) => void,
   ) {
     this.element = document.createElement('div')
     this.text = null
 
     if ('type' in line && line.type === EnrichedLineType.INSTRUMENTAL) {
       this.element.className = buildClassName('interlude')
-      const text = document.createElement('span')
-      text.className = buildClassName('interlude-text')
-      text.textContent = '···'
-      this.element.appendChild(text)
+      this.interlude = new InterludeElement(this.element, line.time, display.interlude, () => {
+        onInterludeOutroFade?.(this.index)
+      })
     } else {
       this.element.className = buildClassName('normal')
       this.element.classList.toggle(buildClassName('background'), background)
@@ -125,6 +132,7 @@ export class LineContentElement {
     const active = held || isTimeInTimeRange(this.line.time, this.lyricTime)
     const played = !active && this.lyricTime >= (this.line.time?.end ?? Infinity)
     this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
+    this.interlude?.updateState(active, this.lyricTime, this.playing, timeChanged)
 
     if (active !== this.renderedActive) {
       this.element.toggleAttribute('active', active)
@@ -200,6 +208,10 @@ export class LineContentElement {
    * Updates annotation rows independently of timed words and reports layout and timeline changes separately.
    */
   updateConfig(display: ContentDisplay): ContentChanges {
+    if (this.interlude) {
+      return this.interlude.updateConfig(display.interlude, display.reducedMotion)
+    }
+
     const timeCues = this.updateText(display)
     let layout = timeCues
     if (!this.text) {
@@ -244,10 +256,45 @@ export class LineContentElement {
   }
 
   /**
-   * Timeline entries for the source's state and any timed word effects.
+   * Timeline entries for the source's state and any timed word or interlude effects.
    */
   get timeCues(): TimeCue[] {
-    return [...this.cues, ...(this.words?.cues ?? [])]
+    return [...this.cues, ...(this.words?.cues ?? []), ...(this.interlude?.timeCues ?? [])]
+  }
+
+  /**
+   * Timeline entries driving interlude dot animation frames, if this source is an interlude.
+   */
+  get interludeTimeCues(): TimeCue[] {
+    return this.interlude?.timeCues ?? []
+  }
+
+  /**
+   * Whether this source renders an instrumental interlude dot indicator.
+   */
+  get isInterlude(): boolean {
+    return this.interlude !== undefined
+  }
+
+  /**
+   * Whether an interlude row currently reserves its natural vertical footprint.
+   */
+  get interludeExpanded(): boolean {
+    return this.interlude?.isExpanded ?? true
+  }
+
+  /**
+   * Whether an interlude row's exit animation has completely faded all dots to zero opacity.
+   */
+  get isInterludeOutroFaded(): boolean {
+    return this.interlude?.isOutroFaded ?? false
+  }
+
+  /**
+   * Updates the collapsed state of an interlude source without mutating natural measurements.
+   */
+  updateInterlude(expanded: boolean): boolean {
+    return this.interlude?.updateCollapse(expanded) ?? false
   }
 
   /**
@@ -302,6 +349,7 @@ export class LineContentElement {
     this.element.removeEventListener('contextmenu', this.handleContextMenu)
     this.words?.dispose()
     this.words = null
+    this.interlude?.dispose()
     for (const annotation of this.annotations.values()) {
       annotation.dispose()
     }

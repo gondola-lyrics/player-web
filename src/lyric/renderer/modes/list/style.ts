@@ -3,6 +3,7 @@ import type { NestedKeys } from '@root/utils'
 import type { ListModeConfigManager } from './config'
 
 import { DEFAULT } from '@root/lyric/renderer/components/line/config'
+import { resolveInterludeConfig } from '@root/lyric/renderer/components/line/interlude/config'
 import { INTERACTION_STYLE, buildInteractionStyle } from '@root/lyric/renderer/components/line/interaction/style'
 import { LINE_STYLES } from '@root/lyric/renderer/components/line/style'
 import { buildLineVariableKey } from '@root/lyric/renderer/style/css'
@@ -22,6 +23,10 @@ const FONT_SIZE = buildLineVariableKey('line-normal-base-font-size')
 const FONT_FAMILY = buildLineVariableKey('line-normal-base-font-family')
 const FONT_WEIGHT = buildLineVariableKey('line-normal-base-font-weight')
 const DUET_INSET = buildLineVariableKey('line-duet-inset')
+const INTERLUDE_DOT_SIZE = buildLineVariableKey('line-interlude-dot-size')
+const INTERLUDE_DOT_GAP = buildLineVariableKey('line-interlude-dot-gap')
+const INTERLUDE_DOT_COLOR = buildLineVariableKey('line-interlude-dot-color')
+const INTERLUDE_DOT_SPREAD = buildLineVariableKey('line-interlude-dot-spread')
 const STYLE_STATES = ['normal', 'active', 'played'] as const
 const STYLE_VARIABLES = {
   normal: {
@@ -43,6 +48,8 @@ export const LAYOUT_STYLE_KEYS = [
   FONT_FAMILY,
   FONT_WEIGHT,
   DUET_INSET,
+  INTERLUDE_DOT_SIZE,
+  INTERLUDE_DOT_GAP,
   buildLineVariableKey('line-normal-annotation-roman-font-size'),
   buildLineVariableKey('line-normal-annotation-roman-font-family'),
   buildLineVariableKey('line-normal-annotation-roman-font-weight'),
@@ -52,19 +59,24 @@ export const LAYOUT_STYLE_KEYS = [
 ] as const
 
 /**
- * Builds row, annotation, duet, and interaction CSS variables for the list mode.
+ * Builds row, annotation, duet, interlude, and interaction CSS variables for the list mode.
  */
 export const buildListStyle = (config: ListModeConfigManager): Record<string, string> => {
   const { content, interaction, layout } = config.current
   const { size, family, weight } = content.style.font
   const fontSize = Number.isFinite(size) && size > 0 ? size : DEFAULT.style.font.size
   const inset = layout.duet.inset
+  const interlude = resolveInterludeConfig(content.interlude)
   const variables: Record<string, string> = {
     ...buildInteractionStyle(interaction),
     [FONT_SIZE]: `${fontSize}px`,
     [FONT_FAMILY]: family || 'inherit',
     [FONT_WEIGHT]: String(Number.isFinite(weight) ? weight : DEFAULT.style.font.weight),
     [DUET_INSET]: `${Number.isFinite(inset) ? Math.min(50, Math.max(0, inset)) : LIST_DEFAULT.layout.duet.inset}%`,
+    [INTERLUDE_DOT_SIZE]: `${interlude.dot.size}px`,
+    [INTERLUDE_DOT_GAP]: `${interlude.dot.gap}px`,
+    [INTERLUDE_DOT_COLOR]: interlude.dot.color,
+    [INTERLUDE_DOT_SPREAD]: String(interlude.animation.pulse.spread),
   }
 
   for (const state of STYLE_STATES) {

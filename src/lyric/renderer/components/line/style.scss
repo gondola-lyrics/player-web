@@ -75,7 +75,7 @@
   pointer-events: none;
 
   > .#{build-class-name('normal')},
-  > .#{build-class-name('interlude')} {
+  > .#{build-class-name('interlude')}[expanded] {
     pointer-events: auto;
   }
 
@@ -96,22 +96,5 @@
         }
       }
     }
-  }
-}
-
-.#{build-class-name('interlude')} {
-  line-height: 1.35;
-  letter-spacing: 0.3em;
-
-  > .#{build-class-name('interlude-text')} {
-    @include apply-line-style('main-syllable', currentColor, 0.6);
-  }
-
-  &[played]:not([scrolling] [played]) > .#{build-class-name('interlude-text')} {
-    @include apply-line-style('main-syllable-played', currentColor, 0.4);
-  }
-
-  &[active] > .#{build-class-name('interlude-text')} {
-    @include apply-line-style('main-syllable-active', currentColor, 1);
   }
 }

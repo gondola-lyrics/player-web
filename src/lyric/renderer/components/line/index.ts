@@ -82,11 +82,12 @@ export class LineElement implements LineStyleTarget {
     display: ContentDisplay,
     interactions: LineInteractions,
     onActiveChange: (index: number) => void,
+    onInterludeOutroFade?: (index: number) => void,
   ) {
     this.element = document.createElement('div')
     this.element.className = buildClassName('wrapper')
 
-    this.main = new LineContentElement(document, line, index, display, interactions, onActiveChange)
+    this.main = new LineContentElement(document, line, index, display, interactions, onActiveChange, false, onInterludeOutroFade)
     this.element.appendChild(this.main.element)
 
     if (line.type !== EnrichedLineType.INSTRUMENTAL && line.backgrounds.length > 0) {
@@ -171,6 +172,41 @@ export class LineElement implements LineStyleTarget {
    */
   get backgroundExpanded(): boolean {
     return this.background?.isExpanded ?? false
+  }
+
+  /**
+   * Whether this row renders an instrumental interlude dot indicator.
+   */
+  get isInterlude(): boolean {
+    return this.main.isInterlude
+  }
+
+  /**
+   * Whether this row currently reserves its natural interlude footprint (always true for normal vocal rows).
+   */
+  get interludeExpanded(): boolean {
+    return this.main.interludeExpanded
+  }
+
+  /**
+   * Whether an interlude row's exit fade has reached zero opacity.
+   */
+  get isInterludeOutroFaded(): boolean {
+    return this.main.isInterludeOutroFaded
+  }
+
+  /**
+   * Timeline cues driving interlude dot animation frames for this row.
+   */
+  get interludeTimeCues(): TimeCue[] {
+    return this.main.interludeTimeCues
+  }
+
+  /**
+   * Updates the collapsed state of an interlude row and returns whether row layout changed.
+   */
+  updateInterlude(expanded: boolean): boolean {
+    return this.main.updateInterlude(expanded)
   }
 
   /**
