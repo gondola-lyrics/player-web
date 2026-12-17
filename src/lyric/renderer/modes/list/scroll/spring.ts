@@ -3,16 +3,26 @@ import { DEFAULT } from './config'
 export const MIN_SPRING_RESPONSE = 10
 export const MIN_SPRING_DAMPING_RATIO = 0.1
 
-const CRITICAL_EPSILON = 1e-6
-const DEADLINE_EPSILON = 1e-12
-const POSITION_EPSILON = 0.05
-const VELOCITY_EPSILON = 0.5
-const ACCELERATION_EPSILON = 5
-const BATCH_SETTLE_THRESHOLD = 0.001
-const CONTINUOUS_LEAD_THRESHOLD = 0.00073
+// Treat damping ratios this close to 1 as critically damped to avoid near-zero sqrt(|1 - zeta^2|) denominators.
+const CRITICAL_DAMPING_EPSILON = 1e-6
+
+// Absorbs accumulated floating-point drift across frame deltas when checking batch completion.
+const BATCH_DEADLINE_EPSILON = 1e-12
+
+// Thresholds in px, px/s, and px/s^2 for snapping exponentially decaying springs to rest and stopping the frame loop.
+const REST_POSITION_EPSILON = 0.05
+const REST_VELOCITY_EPSILON = 0.5
+const REST_ACCELERATION_EPSILON = 5
+
+// Normalized residual amplitude ratios used to estimate settling deadlines and automatic lead time.
+const BATCH_ENVELOPE_THRESHOLD = 0.001
+const CONTINUOUS_LEAD_ENVELOPE_THRESHOLD = 0.00073
+
+// Bounds and convergence tolerance (rad/s) keeping the Newton duration solver well-conditioned for extreme inputs.
 const MIN_FIT_DURATION_SECONDS = 0.01
 const MAX_FIT_DURATION_SECONDS = 10
-const DEFAULT_FIT_DURATION_SECONDS = 0.2
+const FALLBACK_FIT_DURATION_SECONDS = 0.2
+const FIT_CONVERGENCE_EPSILON = 1e-3
 
 const resolveOmega = (responseMs: number): number => {
   const safeResponse = Number.isFinite(responseMs) ? Math.max(MIN_SPRING_RESPONSE, responseMs) : DEFAULT.animation.driver.spring.response
@@ -40,10 +50,11 @@ export const estimateBatchDurationMs = (responseMs: number, dampingRatio: number
   const zeta = resolveDampingRatio(dampingRatio)
 
   if (zeta < 1) {
-    return (Math.log((1 + zeta / Math.sqrt(1 - zeta * zeta)) / BATCH_SETTLE_THRESHOLD) / (zeta * omega)) * 1000
+    return (Math.log((1 + zeta / Math.sqrt(1 - zeta * zeta)) / BATCH_ENVELOPE_THRESHOLD) / (zeta * omega)) * 1000
   }
 
-  const a = -1 - Math.log(Math.exp(-1) * BATCH_SETTLE_THRESHOLD)
+  // Approximates the negative Lambert W branch to solve (1 + omega * t) * exp(-omega * t) = threshold.
+  const a = -1 - Math.log(Math.exp(-1) * BATCH_ENVELOPE_THRESHOLD)
   const correction = 1 - 1 / (1 + (0.3361 * Math.sqrt(a * 0.5)) / (1 - Math.exp(-0.0201 * Math.sqrt(a)) * 0.0042 * a))
   const seconds = -((-1 - a + correction * -5.950609937518595) * omega + omega) / (omega * omega)
 
@@ -58,8 +69,8 @@ export const estimateContinuousLeadMs = (responseMs: number, dampingRatio: numbe
   const zeta = resolveDampingRatio(dampingRatio)
   const seconds =
     zeta >= 1
-      ? -Math.log(CONTINUOUS_LEAD_THRESHOLD) / (omega * zeta)
-      : Math.log(1 / (Math.sqrt(1 - zeta * zeta) * CONTINUOUS_LEAD_THRESHOLD)) / (omega * zeta)
+      ? -Math.log(CONTINUOUS_LEAD_ENVELOPE_THRESHOLD) / (omega * zeta)
+      : Math.log(1 / (Math.sqrt(1 - zeta * zeta) * CONTINUOUS_LEAD_ENVELOPE_THRESHOLD)) / (omega * zeta)
 
   return Math.max(0, seconds * 1000)
 }
@@ -68,9 +79,9 @@ export const estimateContinuousLeadMs = (responseMs: number, dampingRatio: numbe
  * Solves for a tightened natural response period (ms) that reaches the 0.001 batch envelope in `durationMs` while preserving damping ratio.
  */
 export const fitSpringResponseForDuration = (dampingRatio: number, durationMs: number): { response: number; dampingRatio: number } => {
-  const rawSeconds = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : DEFAULT_FIT_DURATION_SECONDS
+  const rawSeconds = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : FALLBACK_FIT_DURATION_SECONDS
   const time = Math.min(Math.max(rawSeconds, MIN_FIT_DURATION_SECONDS), MAX_FIT_DURATION_SECONDS)
-  const ratio = Math.max(resolveDampingRatio(dampingRatio), 2 ** -23)
+  const ratio = resolveDampingRatio(dampingRatio)
   const zeta = Math.min(ratio, 1)
   const root = ratio < 1 ? Math.fround(Math.sqrt(Math.fround(1 - ratio * ratio))) : 0
 
@@ -86,12 +97,12 @@ export const fitSpringResponseForDuration = (dampingRatio: number, durationMs: n
 
       if (ratio < 1) {
         const envelope = Math.exp(-time * ratio * omega) * ((omega * ratio) / (root * omega))
-        value = BATCH_SETTLE_THRESHOLD - Math.abs(envelope)
+        value = BATCH_ENVELOPE_THRESHOLD - Math.abs(envelope)
         const numerator = ratio * ratio * time * -(omega * omega) * (envelope > 0 ? -1 : 1)
         derivative = numerator / (Math.fround(Math.exp(Math.fround(omega * time * ratio))) * root * omega * omega)
       } else {
         const phase = time * omega
-        value = Math.fround(Math.exp(Math.fround(-phase))) * (phase + 1) - (omega >= 0 ? BATCH_SETTLE_THRESHOLD : -BATCH_SETTLE_THRESHOLD)
+        value = Math.fround(Math.exp(Math.fround(-phase))) * (phase + 1) - (omega >= 0 ? BATCH_ENVELOPE_THRESHOLD : -BATCH_ENVELOPE_THRESHOLD)
         derivative = -(time * time * omega) / Math.fround(Math.exp(Math.fround(phase)))
       }
 
@@ -99,7 +110,7 @@ export const fitSpringResponseForDuration = (dampingRatio: number, durationMs: n
       if (!Number.isFinite(omega)) {
         return false
       }
-      if (i >= 2 && Math.abs(omega - previous) <= BATCH_SETTLE_THRESHOLD) {
+      if (i >= 2 && Math.abs(omega - previous) <= FIT_CONVERGENCE_EPSILON) {
         return !excessiveStep
       }
       excessiveStep = previous - omega > 100
@@ -163,11 +174,11 @@ export class AnalyticSpring {
     const accel = Math.abs(this.acceleration)
 
     return (
-      displacement <= POSITION_EPSILON &&
-      speed <= VELOCITY_EPSILON &&
-      // Bounds remaining kinetic overshoot to POSITION_EPSILON even for slow springs.
-      speed <= POSITION_EPSILON * this.omega &&
-      accel <= ACCELERATION_EPSILON
+      displacement <= REST_POSITION_EPSILON &&
+      speed <= REST_VELOCITY_EPSILON &&
+      // Bounds remaining kinetic overshoot to REST_POSITION_EPSILON even for slow springs.
+      speed <= REST_POSITION_EPSILON * this.omega &&
+      accel <= REST_ACCELERATION_EPSILON
     )
   }
 
@@ -180,7 +191,7 @@ export class AnalyticSpring {
     let y = 0
     let v = 0
 
-    if (Math.abs(zeta - 1) <= CRITICAL_EPSILON) {
+    if (Math.abs(zeta - 1) <= CRITICAL_DAMPING_EPSILON) {
       const decay = Math.exp(-omega * dt)
       if (decay > 0) {
         const b = v0 + omega * y0
@@ -414,7 +425,7 @@ export class SpringChannel {
   private stepSpring(dtSeconds: number) {
     if (this.deadline !== undefined) {
       this.batchElapsed += dtSeconds
-      if (this.deadline - this.batchElapsed < DEADLINE_EPSILON) {
+      if (this.deadline - this.batchElapsed < BATCH_DEADLINE_EPSILON) {
         this.spring.jumpToTarget(this.batchTarget)
         this.clearBatch()
         return
