@@ -157,11 +157,11 @@ body,
 
   > .n-tabs {
     flex: none;
-  }
 
-  .n-tabs-nav {
-    flex: none;
-    padding: 12px 16px 0;
+    > .n-tabs-nav {
+      flex: none;
+      padding: 12px 16px 0;
+    }
   }
 
   .panel-pages {
@@ -183,6 +183,93 @@ body,
     &.active {
       visibility: inherit;
     }
+
+    &.panel-content-settings {
+      padding: 0;
+      overflow: hidden;
+      scrollbar-gutter: auto;
+    }
+  }
+}
+
+.settings-panel {
+  .field-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .n-input-number {
+    width: 100%;
+  }
+
+  .settings-subheading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 18px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--line);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 3px;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--primary);
+    }
+  }
+
+  .section-actions {
+    margin-top: 14px;
+  }
+}
+
+.panel-content,
+.settings-body,
+.playground textarea {
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: #c6dceb;
+    background-clip: content-box;
+
+    &:hover {
+      background: #8ebad5;
+      background-clip: content-box;
+    }
+
+    &:active {
+      background: var(--primary);
+      background-clip: content-box;
+    }
+  }
+
+  &::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .panel-content,
+  .settings-body,
+  .playground textarea {
+    scrollbar-width: thin;
+    scrollbar-color: #c6dceb transparent;
   }
 }
 

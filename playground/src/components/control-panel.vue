@@ -98,7 +98,7 @@ const tabProps = (name: PanelTab) => {
       <div
         v-if="settingsMounted"
         id="panel-content-settings"
-        class="panel-content"
+        class="panel-content panel-content-settings"
         :class="{ active: tab === 'settings' }"
         :inert="tab !== 'settings'"
         :aria-hidden="tab !== 'settings'"

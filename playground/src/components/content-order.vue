@@ -2,7 +2,7 @@
 import type { ListMode } from '@gondola-lyrics/player/lyric'
 import type { useI18n } from '../composables/useI18n'
 
-import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, useId } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
 
 type ContentSlot = ListMode['config']['current']['content']['sort'][number]
 
@@ -19,7 +19,6 @@ const order = computed(() => {
   return [...selected, ...slots.filter((slot) => !selected.has(slot))]
 })
 const list = ref<HTMLOListElement>()
-const hintId = useId()
 const announcement = ref('')
 const drag = shallowRef<{
   slot: ContentSlot
@@ -170,7 +169,6 @@ onScopeDispose(() => {
           :aria-label="
             i18n.t('settings.annotation.sortPosition', { name: i18n.t(`settings.annotation.${slot}`), position: index + 1, total: order.length })
           "
-          :aria-describedby="hintId"
           aria-keyshortcuts="ArrowUp ArrowDown Home End"
           @pointerdown="startDrag($event, slot)"
           @keydown="handleKey($event, slot)"
@@ -189,7 +187,6 @@ onScopeDispose(() => {
         </button>
       </li>
     </ol>
-    <div :id="hintId" class="field-hint">{{ i18n.t('settings.annotation.sortHint') }}</div>
     <span class="order-status" role="status">{{ announcement }}</span>
   </div>
 </template>

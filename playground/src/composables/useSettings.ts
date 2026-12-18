@@ -75,8 +75,8 @@ const pickOverrides = (current: object, defaults: object): Record<string, unknow
       ) {
         entries.push([key, value])
       }
-    } else if (value !== null && typeof value === 'object' && defaultValue !== null && typeof defaultValue === 'object') {
-      const children = pickOverrides(value, defaultValue)
+    } else if (value !== null && typeof value === 'object') {
+      const children = pickOverrides(value, defaultValue !== null && typeof defaultValue === 'object' ? defaultValue : {})
       if (Object.keys(children).length > 0) {
         entries.push([key, children])
       }
@@ -146,15 +146,38 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
     }
   }
 
-  const reset = (scope: 'core' | 'renderer') => {
-    if (scope === 'core') {
-      core.config.reset()
-      core.updateTempOffset(0)
-      temporaryOffset.value = 0
-    } else {
-      renderer.config.reset()
-      list.config.reset()
-      list.config.merge(LIST_PRESET)
+  type ResetScope = 'all' | 'core' | 'contentTypography' | 'contentAnnotation' | 'scrollFollow'
+
+  const reset = (scope: ResetScope) => {
+    switch (scope) {
+      case 'all':
+        core.config.reset()
+        core.updateTempOffset(0)
+        temporaryOffset.value = 0
+        renderer.config.reset()
+        list.config.reset()
+        list.config.merge(LIST_PRESET)
+        break
+      case 'core':
+        core.config.reset()
+        core.updateTempOffset(0)
+        temporaryOffset.value = 0
+        break
+      case 'contentTypography':
+        list.config.reset('content.unit')
+        list.config.reset('content.style')
+        list.config.merge(LIST_PRESET)
+        break
+      case 'contentAnnotation':
+        list.config.reset('content.sort')
+        list.config.reset('content.annotation')
+        break
+      case 'scrollFollow':
+        list.config.reset('scroll.follow')
+        list.config.reset('scroll.anchor')
+        list.config.reset('scroll.lead')
+        list.config.reset('scroll.resume')
+        break
     }
 
     persist()
