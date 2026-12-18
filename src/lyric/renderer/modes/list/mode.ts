@@ -725,6 +725,14 @@ export class ListMode implements RenderMode {
 
     if (changes.time && !timeCuesChanged) {
       this.timeline.sync()
+    } else if (playingChanged && currentPlaying) {
+      // Wake active interludes whose cues went idle while paused so breathing and dot progress resume on play.
+      for (const index of this.focusedIndexes) {
+        const line = this.lines[index]
+        if (line?.isInterlude && line.interludeExpanded) {
+          this.timeline.wake(line.interludeTimeCues)
+        }
+      }
     }
   }
 

@@ -119,6 +119,94 @@ export class InterludeIndicator {
     return pulse.enabled ? 1 + this.pulse.eased() * (pulse.scale - 1) : 1
   }
 
+  private progressFadeDuration(): number {
+    const fadeMargin = Math.min(MAX_PROGRESS_FADE_MARGIN_MS, this.step * PROGRESS_FADE_MARGIN_RATIO)
+    return Math.max(0, this.step - fadeMargin)
+  }
+
+  private createPulse(): Tween {
+    const { pulse } = this.config.animation
+    const pulseMargin = Math.min(MAX_PULSE_MARGIN_MS, this.halfPeriod * PULSE_MARGIN_RATIO)
+    const pulseDuration = this.halfPeriod - pulseMargin
+    if (pulse.enabled && pulse.scale !== 1 && pulseDuration > 0) {
+      const tween = new Tween({
+        duration: pulseDuration,
+        delay: pulseMargin * 0.5,
+        easing: quadInOutEasing,
+        autoReverse: true,
+        repeat: true,
+      })
+      tween.start()
+      return tween
+    }
+
+    return new Tween()
+  }
+
+  private startExit() {
+    const { exit } = this.config.animation
+    this.exiting = true
+    this.exitStartScale = this.currentPulseScale()
+    this.exitSwell = new Tween({ duration: exit.swell, easing: easeBezier })
+    this.exitFade = new Tween({ duration: exit.fade, delay: exit.swell, easing: quadInOutEasing })
+    this.exitShrink = new Tween({ duration: exit.shrink, delay: exit.swell, easing: quadInOutEasing })
+    this.exitSwell.start()
+    this.exitFade.start()
+    this.exitShrink.start()
+  }
+
+  private clearExit() {
+    this.exiting = false
+    this.exitStartScale = 1
+    this.exitSwell = new Tween()
+    this.exitFade = new Tween()
+    this.exitShrink = new Tween()
+  }
+
+  private syncDotsToTime(lyricTime: number, playing: boolean) {
+    const { dot, animation } = this.config
+    const idle = dot.opacity.idle
+    const active = dot.opacity.active
+    const threshold = this.start + animation.enter.hold
+    const fadeDuration = this.progressFadeDuration()
+    const lit = this.resolveDotCount(lyricTime)
+
+    // Clear any active enter fade so subsequent frames do not overwrite the synced dot opacities.
+    for (let index = 0; index < this.enter.length; index++) {
+      this.enter[index] = new Tween()
+    }
+
+    this.progress = new Tween()
+    this.progressIndex = -1
+    this.litCount = lit
+
+    for (let index = 0; index < dot.count; index++) {
+      if (index < lit - 1) {
+        this.alpha[index] = active
+        this.targets[index] = active
+      } else if (index === lit - 1) {
+        const dotStart = threshold + index * this.step
+        const offset = Math.max(0, lyricTime - dotStart)
+        if (fadeDuration <= 0 || offset >= fadeDuration) {
+          this.alpha[index] = active
+          this.targets[index] = active
+        } else {
+          const ratio = clamp01(offset / fadeDuration)
+          this.alpha[index] = idle + ratio * (active - idle)
+          this.targets[index] = active
+          if (playing) {
+            this.progress = new Tween({ duration: fadeDuration, easing: linearEasing })
+            this.progress.seek(offset)
+            this.progressIndex = index
+          }
+        }
+      } else {
+        this.alpha[index] = idle
+        this.targets[index] = idle
+      }
+    }
+  }
+
   private begin(lyricTime: number) {
     const { dot, animation } = this.config
     const lit = this.resolveDotCount(lyricTime)
@@ -138,34 +226,18 @@ export class InterludeIndicator {
       return tween
     })
 
-    const pulseMargin = Math.min(MAX_PULSE_MARGIN_MS, this.halfPeriod * PULSE_MARGIN_RATIO)
-    const pulseDuration = this.halfPeriod - pulseMargin
-    if (animation.pulse.enabled && animation.pulse.scale !== 1 && pulseDuration > 0) {
-      this.pulse = new Tween({
-        duration: pulseDuration,
-        delay: pulseMargin * 0.5,
-        easing: quadInOutEasing,
-        autoReverse: true,
-        repeat: true,
-      })
-      this.pulse.start()
-    } else {
-      this.pulse = new Tween()
-    }
+    this.pulse = this.createPulse()
   }
 
   private advanceProgress(lyricTime: number, dtMs: number, paused: boolean) {
-    const { dot } = this.config
+    const { dot, animation } = this.config
     const idle = dot.opacity.idle
     const active = dot.opacity.active
     const lit = this.resolveDotCount(lyricTime)
 
     if (lit < this.litCount) {
       if (this.lastLyricTime <= 0 || this.lastLyricTime - lyricTime >= REWIND_RESET_THRESHOLD_MS) {
-        this.reset()
-        this.alpha.fill(idle)
-        this.initialized = true
-        this.begin(lyricTime)
+        this.syncDotsToTime(lyricTime, !paused)
       }
       return
     }
@@ -174,11 +246,25 @@ export class InterludeIndicator {
       for (let index = 0; index < lit - 1; index++) {
         this.alpha[index] = active
       }
-      const fadeMargin = Math.min(MAX_PROGRESS_FADE_MARGIN_MS, this.step * PROGRESS_FADE_MARGIN_RATIO)
-      this.progress = new Tween({ duration: Math.max(0, this.step - fadeMargin), easing: linearEasing })
+      this.progress = new Tween({ duration: this.progressFadeDuration(), easing: linearEasing })
       this.progress.start()
       this.progressIndex = lit - 1
       this.litCount = lit
+    } else if (!paused && this.progressIndex < 0 && lit > 0) {
+      // Resume an active dot that was sampled mid-fade while paused.
+      const currentIndex = lit - 1
+      if ((this.alpha[currentIndex] ?? active) !== active) {
+        const dotStart = this.start + animation.enter.hold + currentIndex * this.step
+        const fadeDuration = this.progressFadeDuration()
+        const offset = Math.max(0, lyricTime - dotStart)
+        if (fadeDuration <= 0 || offset >= fadeDuration) {
+          this.alpha[currentIndex] = active
+        } else {
+          this.progress = new Tween({ duration: fadeDuration, easing: linearEasing })
+          this.progress.seek(offset)
+          this.progressIndex = currentIndex
+        }
+      }
     }
 
     if (this.progressIndex >= 0 && !this.progress.isIdle && !this.progress.isComplete) {
@@ -258,10 +344,6 @@ export class InterludeIndicator {
       return false
     }
 
-    if (timeChanged) {
-      this.reset()
-    }
-
     const inWindow = lyricTime >= this.start && lyricTime <= this.end
     if (!inWindow) {
       if (this.visible || this.initialized) {
@@ -274,10 +356,48 @@ export class InterludeIndicator {
     this.lastFrameNow = Number.isFinite(now) ? now : this.lastFrameNow
     this.visible = true
 
+    const { exit } = this.config.animation
+    const inExitZone = exit.enabled && lyricTime > this.end - this.exitLead && lyricTime < this.end
+
+    if (timeChanged) {
+      if (!this.initialized) {
+        this.initialized = true
+      }
+
+      if (this.pulse.isIdle && playing) {
+        this.pulse = this.createPulse()
+      }
+
+      if (this.exiting && (!inExitZone || !playing)) {
+        this.clearExit()
+      }
+
+      this.syncDotsToTime(lyricTime, playing)
+      this.lastLyricTime = lyricTime
+
+      if (!this.pulse.isIdle) {
+        this.pulse.tick(dtMs, !playing)
+      }
+
+      if (inExitZone && playing && !this.exiting) {
+        this.startExit()
+      }
+
+      if (this.exiting) {
+        this.exitSwell.tick(dtMs, false)
+        this.exitFade.tick(dtMs, false)
+        this.exitShrink.tick(dtMs, false)
+      }
+
+      return playing || this.isAnimating
+    }
+
     const paused = !playing || (this.initialized && Math.abs(lyricTime - this.lastLyricTime) < 1)
     if (!this.initialized) {
       this.initialized = true
       this.begin(lyricTime)
+    } else if (this.pulse.isIdle && playing) {
+      this.pulse = this.createPulse()
     }
 
     for (let index = 0; index < this.enter.length; index++) {
@@ -295,16 +415,8 @@ export class InterludeIndicator {
       this.pulse.tick(dtMs, paused)
     }
 
-    const { exit } = this.config.animation
-    if (exit.enabled && lyricTime > this.end - this.exitLead && lyricTime < this.end && !this.exiting) {
-      this.exiting = true
-      this.exitStartScale = this.currentPulseScale()
-      this.exitSwell = new Tween({ duration: exit.swell, easing: easeBezier })
-      this.exitFade = new Tween({ duration: exit.fade, delay: exit.swell, easing: quadInOutEasing })
-      this.exitShrink = new Tween({ duration: exit.shrink, delay: exit.swell, easing: quadInOutEasing })
-      this.exitSwell.start()
-      this.exitFade.start()
-      this.exitShrink.start()
+    if (inExitZone && playing && !this.exiting) {
+      this.startExit()
     }
 
     if (this.exiting) {

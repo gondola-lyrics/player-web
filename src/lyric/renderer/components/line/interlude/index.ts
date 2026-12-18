@@ -46,6 +46,7 @@ export class InterludeElement {
   private lyricTime = -Infinity
   private playing = false
   private outroFaded = false
+  private pendingTimeChange = false
 
   constructor(
     readonly element: HTMLDivElement,
@@ -250,6 +251,9 @@ export class InterludeElement {
     this.lyricTime = lyricTime
     this.playing = playing
 
+    // Preserve a seek into a collapsed active interlude until the list expands the row in the same frame.
+    this.pendingTimeChange = this.expanded === false && active && timeChanged
+
     const now = this.element.ownerDocument.defaultView?.performance.now() ?? performance.now()
     this.step(now, timeChanged)
   }
@@ -268,8 +272,11 @@ export class InterludeElement {
     this.element.inert = !expanded
     this.element.setAttribute('aria-hidden', String(!expanded))
 
+    const timeChanged = expanded ? this.pendingTimeChange : true
+    this.pendingTimeChange = false
+
     const now = this.element.ownerDocument.defaultView?.performance.now() ?? performance.now()
-    this.step(now, !expanded)
+    this.step(now, timeChanged)
     return true
   }
 
@@ -280,6 +287,7 @@ export class InterludeElement {
     this.indicator?.reset()
     this.indicator = undefined
     this.cue = undefined
+    this.pendingTimeChange = false
     this.dots.length = 0
     this.renderedAlpha.length = 0
     this.element.replaceChildren()

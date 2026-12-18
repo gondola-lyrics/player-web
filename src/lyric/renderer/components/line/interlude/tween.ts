@@ -188,6 +188,24 @@ export class Tween {
   }
 
   /**
+   * Positions a non-looping tween at `elapsedMs` from its start, bypassing any initial delay.
+   */
+  seek(elapsedMs: number) {
+    this.delay = 0
+    this.forward = true
+    if (this.duration <= 0 || elapsedMs >= this.duration) {
+      this.elapsed = this.duration
+      this.current = 1
+      this.state = TweenState.Complete
+      return
+    }
+
+    this.elapsed = Math.max(0, elapsedMs)
+    this.current = clamp01(this.elapsed / Math.max(1e-6, this.duration))
+    this.state = TweenState.Running
+  }
+
+  /**
    * Current raw linear progress in `[0, 1]`.
    */
   get value(): number {
@@ -248,6 +266,8 @@ export class Tween {
     } else if (this.state === TweenState.Running || this.state === TweenState.Stopping) {
       if (this.state === TweenState.Running && paused) {
         this.state = TweenState.Stopping
+      } else if (this.state === TweenState.Stopping && !paused) {
+        this.state = TweenState.Running
       }
 
       this.elapsed += dtMs
