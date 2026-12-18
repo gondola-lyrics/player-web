@@ -57,8 +57,10 @@ export class ListMode implements RenderMode {
   private layoutDirty = true
   private positionsDirty = true
   private positionDelay = 0
+  private expandingBackgrounds: number[] = []
   private backgroundsDirty = true
   private timeBackgroundsDirty = false
+  private deferTimeSync = false
   private interludesDirty = true
   private timeInterludesDirty = false
   private motionDirty = false
@@ -111,7 +113,9 @@ export class ListMode implements RenderMode {
     // Wait for the player's active-lines update when a new main line starts ahead of it so expansion and follow scroll commit together.
     const deferUntilPlayerSync =
       this.following && !this.browsing && this.host?.player.currentPlaying === true && !this.activeIndexes.has(index) && line?.isMainActive === true
-    if (!deferUntilPlayerSync) {
+    if (deferUntilPlayerSync) {
+      this.deferTimeSync = true
+    } else {
       this.timeBackgroundsDirty = true
       this.timeInterludesDirty = true
       this.timeBlurDirty = true
@@ -192,8 +196,10 @@ export class ListMode implements RenderMode {
     this.focusedIndexes.clear()
     this.showAllBackgrounds = undefined
     this.lineStateDirty = true
+    this.expandingBackgrounds = []
     this.backgroundsDirty = true
     this.timeBackgroundsDirty = false
+    this.deferTimeSync = false
     this.interludesDirty = true
     this.timeInterludesDirty = false
     this.motionDirty = false
@@ -377,12 +383,22 @@ export class ListMode implements RenderMode {
     }
 
     const showAll = !this.following || this.scroll.isBrowsing
-    for (const line of this.lines) {
+    for (const [index, line] of this.lines.entries()) {
       const changed = line.updateBackground(showAll, immediate)
-      if (changed) {
-        this.positionsDirty = true
+      if (!changed) {
+        continue
+      }
+
+      this.positionsDirty = true
+      if (line.backgroundExpanded) {
+        this.expandingBackgrounds.push(index)
+      } else {
+        line.updateBackgroundEnterDelay(0)
         this.positionDelay = Math.max(this.positionDelay, line.backgroundExitDelay)
       }
+    }
+    if (this.expandingBackgrounds.length > 0) {
+      this.positionDelay = 0
     }
     this.showAllBackgrounds = showAll
     this.backgroundsDirty = false
@@ -452,13 +468,19 @@ export class ListMode implements RenderMode {
     }
 
     const lyricTime = this.host ? this.host.player.currentTime + this.host.player.currentOffset : undefined
-    this.scroll.position(this.layout, this.viewportHeight, list.scroll, {
+    const expanding = this.expandingBackgrounds
+    const enterDelays = this.scroll.position(this.layout, this.viewportHeight, list.scroll, {
       follow: this.following,
       reason: this.reducedMotion?.matches ? 'immediate' : reason,
       delay: this.positionDelay,
+      expandingBackgrounds: expanding,
       timings: this.lineTimings,
       lyricTime,
     })
+    for (let i = 0; i < expanding.length; i++) {
+      this.lines[expanding[i]!]?.updateBackgroundEnterDelay(enterDelays[i] ?? 0)
+    }
+    expanding.length = 0
     this.positionDelay = 0
   }
 
@@ -567,8 +589,10 @@ export class ListMode implements RenderMode {
     this.layoutDirty = true
     this.positionsDirty = true
     this.positionDelay = 0
+    this.expandingBackgrounds = []
     this.backgroundsDirty = true
     this.timeBackgroundsDirty = false
+    this.deferTimeSync = false
     this.interludesDirty = true
     this.timeInterludesDirty = false
     this.motionDirty = false
@@ -713,8 +737,9 @@ export class ListMode implements RenderMode {
     }
 
     const playing = this.host.player.currentPlaying
+    this.deferTimeSync = false
     let next = this.timeline.updateTime(lyricTime, playing, now)
-    if (this.timeBackgroundsDirty) {
+    if (this.timeBackgroundsDirty && !this.deferTimeSync) {
       this.updateBackgrounds()
     }
 
@@ -784,6 +809,8 @@ export class ListMode implements RenderMode {
 
     this.lines = []
     this.lineTimings = []
+    this.expandingBackgrounds = []
+    this.deferTimeSync = false
     this.element?.remove()
 
     this.host = undefined

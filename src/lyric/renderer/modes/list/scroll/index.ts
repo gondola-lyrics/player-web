@@ -1,6 +1,6 @@
 import type { ListScrollConfigRequired, ListScrollDriverMode } from './config'
 import type { LayoutRow, ListMotionDriver } from './driver'
-import type { ListLayoutReason, ScrollRowTiming } from './schedule'
+import type { ListLayoutReason, RowTimingPlan, ScrollRowTiming } from './schedule'
 import type { ScrollLeadResult } from './tracker'
 
 import { DEFAULT } from './config'
@@ -78,6 +78,11 @@ export interface ScrollPositionOptions {
    * New background fade wait in milliseconds; extends the pending deadline without shortening it.
    */
   delay: number
+
+  /**
+   * Row indices whose background groups expanded in this update, clearing pending exit clearance so spacing opens immediately.
+   */
+  expandingBackgrounds?: readonly number[]
 
   /**
    * Cached per-row timing boundaries in milliseconds used for adaptive spring mapping.
@@ -161,16 +166,30 @@ export class ListScroll {
     return this.content.ownerDocument.defaultView?.performance.now() ?? performance.now()
   }
 
-  private updateBackgroundDelay(reason: ListLayoutReason, delay: number): number {
+  private updateBackgroundDelay(reason: ListLayoutReason, delay: number, hasExpanding: boolean): number {
     const now = this.now()
 
-    if (reason === 'immediate') {
+    if (reason === 'immediate' || hasExpanding) {
+      // Do not stall new background expansion spacing behind an earlier row's collapse fade.
       this.delayUntil = 0
     } else if (Number.isFinite(delay) && delay > 0) {
       this.delayUntil = Math.max(this.delayUntil, now + delay)
     }
 
     return Math.max(0, this.delayUntil - now)
+  }
+
+  private resolveExpansionDelays(expanding: readonly number[] | undefined, plan: RowTimingPlan, direction: number, rowCount: number): number[] {
+    if (!expanding || expanding.length === 0 || !plan.scrolling) {
+      return []
+    }
+
+    return expanding.map((rowIndex) => {
+      const currentDelay = plan.rowDelays ? (plan.rowDelays[rowIndex] ?? plan.delay) : plan.delay
+      const nextDelay = rowIndex + 1 < rowCount ? (plan.rowDelays ? (plan.rowDelays[rowIndex + 1] ?? plan.delay) : plan.delay) : currentDelay
+
+      return direction > 0 ? currentDelay : nextDelay
+    })
   }
 
   private switchDriver(mode: ListScrollDriverMode, rows: readonly LayoutRow[], preservePositions: boolean) {
@@ -300,13 +319,14 @@ export class ListScroll {
 
   /**
    * Aligns the active anchor row with the viewport anchor and drives row motion toward target positions.
+   * Returns per-row start delays matching `options.expandingBackgrounds` so background reveals stay aligned with row spacing motion.
    */
-  position(layout: ScrollLayout, height: number, config: ListScrollConfigRequired, options: ScrollPositionOptions) {
+  position(layout: ScrollLayout, height: number, config: ListScrollConfigRequired, options: ScrollPositionOptions): number[] {
     const rows = layout.rows
     const index = this.input.index
     const row = rows[index]
     if (!row || height <= 0) {
-      return
+      return []
     }
 
     if (layout.version !== this.positionedVersion) {
@@ -319,7 +339,9 @@ export class ListScroll {
     const desired = (height * anchor) / 100 - row.anchor
     const offset = options.follow ? desired : Math.min(0, Math.max(height - layout.height, desired))
 
-    let backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay)
+    const expanding = options.expandingBackgrounds
+    const hasExpanding = expanding !== undefined && expanding.length > 0
+    let backgroundDelay = this.updateBackgroundDelay(options.reason, options.delay, hasExpanding)
     const wasScrolling = isScrollMotionEnabled(this.animation)
     const configChanged = this.syncAnimation(config.animation)
     this.animationDirty = false
@@ -337,7 +359,7 @@ export class ListScroll {
       }
       this.driver.snap(rows, offset)
       this.offset = offset
-      return
+      return []
     }
 
     const targetUnchanged = offset === this.offset
@@ -354,10 +376,12 @@ export class ListScroll {
     const stationary = offset === this.offset
     // Status refreshes must not replace delays or active springs belonging to an in-flight target.
     if (stationary && !configChanged) {
-      return
+      return []
     }
 
     const reason = driverChanged && targetUnchanged && options.reason === 'follow' ? 'resume' : options.reason
+    const resolvedPrevious = targetUnchanged ? index : previousAnchor
+    const direction = resolvedPrevious === undefined ? 0 : Math.sign(index - resolvedPrevious)
     const cascade = animation.schedule.cascade
     const trackBlocker = this.lead.mode !== 'none' && this.lead.gate === 'motion'
     const needsCascadePositions = animation.schedule.mode === 'cascade' && (cascade.origin === 'viewport' || !cascade.bounded)
@@ -365,7 +389,7 @@ export class ListScroll {
     const plan = createRowTimingPlan(animation, {
       reason,
       anchor: index,
-      previousAnchor: targetUnchanged ? index : previousAnchor,
+      previousAnchor: resolvedPrevious,
       rowCount: rows.length,
       backgroundDelay,
       timings: options.timings,
@@ -380,11 +404,12 @@ export class ListScroll {
 
     if (stationary) {
       this.driver.syncConfig(rows, animation, plan)
-      return
+      return []
     }
 
     this.driver.apply(rows, offset, animation, plan)
     this.offset = offset
+    return this.resolveExpansionDelays(expanding, plan, direction, rows.length)
   }
 
   /**

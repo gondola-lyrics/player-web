@@ -168,6 +168,13 @@ export class LineElement implements LineStyleTarget {
   }
 
   /**
+   * Synchronizes an expanding background's start delay with the list's row spacing schedule.
+   */
+  updateBackgroundEnterDelay(delay: number) {
+    this.background?.updateEnterDelay(delay)
+  }
+
+  /**
    * Whether the list reserves space for the group's background vocals.
    */
   get backgroundExpanded(): boolean {

@@ -9,9 +9,10 @@
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  // Keep the hidden pose beneath the main content, including the scaled top padding.
+  // Keep the hidden pose beneath the main content and clipped within the row's collapsed footprint.
   transform: translateY(max(-60%, -10px)) scale(0.9);
   transform-origin: left top;
+  clip-path: inset(-1em -1em 100% -1em);
   transition: none;
 
   > .#{build-class-name('background')} {
@@ -24,6 +25,7 @@
     pointer-events: auto;
     // Keep the text raster on a composited layer when the scale transition finishes at a fractional position.
     transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(-1em -1em -1em -1em);
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -36,16 +38,20 @@
       transition:
         transform $duration $easing,
         opacity $fade ease-out,
+        clip-path 0s linear $fade,
         visibility 0s linear $fade;
 
       &[expanded] {
         $duration: build-line-variable('line-background-enter-duration', 550ms);
         $easing: build-line-variable('line-background-enter-easing', cubic-bezier(0.16, 1, 0.3, 1));
+        $delay: build-line-variable('line-background-enter-delay', 0ms);
 
+        // Reveal vertically with ease so tall groups stay within the opening row spacing.
         transition:
-          transform $duration $easing,
-          opacity $duration $easing,
-          visibility 0s;
+          transform $duration $easing $delay,
+          opacity $duration $easing $delay,
+          clip-path $duration ease $delay,
+          visibility 0s linear $delay;
       }
     }
   }

@@ -5,11 +5,13 @@ import { buildClassName, buildLineVariableKey } from '@root/lyric/renderer/style
 import { DEFAULT } from './config'
 
 const EXIT_FADE_RATIO = 0.65
+const ENTER_DELAY = buildLineVariableKey('line-background-enter-delay')
 
 export class BackgroundElement {
   readonly element: HTMLDivElement
 
   private expanded?: boolean
+  private enterDelay = ''
 
   constructor(
     document: Document,
@@ -67,6 +69,23 @@ export class BackgroundElement {
     this.element.inert = !expanded
     this.element.setAttribute('aria-hidden', String(!expanded))
     return true
+  }
+
+  /**
+   * Synchronizes the enter transition delay with the list's row spacing schedule.
+   */
+  updateEnterDelay(delay: number) {
+    const value = Number.isFinite(delay) && delay > 0 ? `${delay}ms` : ''
+    if (value === this.enterDelay) {
+      return
+    }
+
+    this.enterDelay = value
+    if (value) {
+      this.element.style.setProperty(ENTER_DELAY, value)
+    } else {
+      this.element.style.removeProperty(ENTER_DELAY)
+    }
   }
 
   /**
