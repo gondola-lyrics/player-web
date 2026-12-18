@@ -2,6 +2,7 @@ import type { LyricFormat, ParseResult } from '@gondola-lyrics/kit/parser'
 
 import { EnrichedLyricStatus, validateEnrichedLyric } from '@gondola-lyrics/model/enriched'
 import {
+  deriveWordEmphasis,
   extractBackgroundLines,
   insertInstrumentalLines,
   insertSpacesInLines,
@@ -89,6 +90,16 @@ export interface ParserOptions {
      */
     minDuration: number
   }
+  /**
+   * Derives vocal emphasis flags for timed normal words whose duration strictly exceeds `durationThreshold`.
+   */
+  emphasis: {
+    enabled: boolean
+    /**
+     * Strict lower bound in milliseconds for marking a word as emphasized.
+     */
+    durationThreshold: number
+  }
 }
 
 /**
@@ -97,6 +108,7 @@ export interface ParserOptions {
 export const readParserOptions = (value?: unknown): ParserOptions => {
   const saved = readRecord(value)
   const instrumental = readRecord(saved.instrumental)
+  const emphasis = readRecord(saved.emphasis)
   const milliseconds = (value: unknown, fallback: number) => {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : fallback
   }
@@ -110,6 +122,10 @@ export const readParserOptions = (value?: unknown): ParserOptions => {
       enabled: instrumental.enabled === true,
       minIntroDuration: milliseconds(instrumental.minIntroDuration, 5000),
       minDuration: milliseconds(instrumental.minDuration, 10000),
+    },
+    emphasis: {
+      enabled: emphasis.enabled !== false,
+      durationThreshold: milliseconds(emphasis.durationThreshold, 500),
     },
   }
 }
@@ -159,6 +175,9 @@ export const parseSource = (source: LyricSource, options: ParserOptions): ParseR
   }
   if (options.insertSpaces) {
     lyric = insertSpacesInLines(lyric, { annotations: false })
+  }
+  if (options.emphasis.enabled) {
+    lyric = deriveWordEmphasis(lyric, { durationThreshold: options.emphasis.durationThreshold })
   }
   if (options.instrumental.enabled) {
     lyric = insertInstrumentalLines(lyric, options.instrumental)

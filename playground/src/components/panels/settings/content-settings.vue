@@ -7,6 +7,7 @@ import { NButton, NCollapse, NCollapseItem, NForm, NFormItem, NInput, NInputNumb
 import { computed } from 'vue'
 
 import AnnotationSettings from './annotation-settings.vue'
+import EmphasisSettings from './emphasis-settings.vue'
 import InterludeSettings from './interlude-settings.vue'
 
 type StateKey = 'normal' | 'active' | 'played'
@@ -24,7 +25,7 @@ const STATES: readonly { key: StateKey; label: StateLabelKey }[] = [
   { key: 'played', label: 'settings.content.statePlayed' },
 ]
 
-const WORD_EFFECTS = ['mask', 'float', 'emphasis'] as const
+const WORD_EFFECTS = ['mask', 'float'] as const
 const BACKGROUND_PHASES = ['enter', 'exit'] as const
 
 const content = computed(() => {
@@ -120,6 +121,11 @@ const updateFloatOffset = (field: 'from' | 'to', value: number | null) => {
   if (isFiniteNumber(value)) {
     wordConfig.value.merge(`float.${field}`, value)
   }
+}
+
+const resetWordBase = () => {
+  wordConfig.value.reset('mask')
+  wordConfig.value.reset('float')
 }
 
 const updateBackgroundCollapse = (enabled: boolean) => {
@@ -235,10 +241,14 @@ const updateBackgroundEasing = (phase: (typeof BACKGROUND_PHASES)[number], value
             />
           </NFormItem>
         </div>
-        <NButton size="small" secondary @click="wordConfig.reset()">
+        <NButton size="small" secondary @click="resetWordBase">
           {{ i18n.t('settings.reset') }}
         </NButton>
       </NForm>
+    </NCollapseItem>
+
+    <NCollapseItem name="emphasis" :title="i18n.t('settings.word.emphasis')">
+      <EmphasisSettings :player="player" :settings="settings" :i18n="i18n" />
     </NCollapseItem>
 
     <NCollapseItem name="annotation" :title="i18n.t('settings.content.annotation')">

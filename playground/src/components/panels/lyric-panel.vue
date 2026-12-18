@@ -81,6 +81,12 @@ const updateGap = (value: number | null) => {
   }
 }
 
+const updateEmphasisThreshold = (value: number | null) => {
+  if (value !== null && Number.isSafeInteger(value) && value >= 0) {
+    props.player.options.emphasis.durationThreshold = value
+  }
+}
+
 onScopeDispose(() => {
   readRevision++
 })
@@ -179,6 +185,19 @@ onScopeDispose(() => {
         </NFormItem>
         <NFormItem :label="i18n.t('parser.spaces')">
           <NSwitch :value="player.options.insertSpaces" @update:value="player.options.insertSpaces = $event" />
+        </NFormItem>
+        <NFormItem :label="i18n.t('parser.emphasis')">
+          <NSwitch :value="player.options.emphasis.enabled" @update:value="player.options.emphasis.enabled = $event" />
+        </NFormItem>
+        <NFormItem v-if="player.options.emphasis.enabled" :label="i18n.t('parser.emphasisThreshold')">
+          <NInputNumber
+            :value="player.options.emphasis.durationThreshold"
+            :min="0"
+            :max="2147483647"
+            :step="100"
+            :precision="0"
+            @update:value="updateEmphasisThreshold"
+          />
         </NFormItem>
         <NFormItem :label="i18n.t('parser.instrumental')">
           <NSwitch :value="player.options.instrumental.enabled" @update:value="player.options.instrumental.enabled = $event" />
