@@ -10,6 +10,7 @@ import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
 
 import { TimedWords } from '@root/lyric/renderer/components/word'
+import { isSameWordEffects } from '@root/lyric/renderer/components/word/config'
 import { buildClassName } from '@root/lyric/renderer/style/css'
 
 import { AnnotationElement, resolveAnnotationText } from './annotation'
@@ -60,7 +61,8 @@ export const resolveContentDisplay = (content: ContentConfigRequired, reducedMot
     effects: {
       mask: content.word.mask.enabled,
       float: content.word.float,
-      emphasis: content.word.emphasis.enabled,
+      emphasis: content.word.emphasis,
+      reducedMotion,
     },
   }
 }
@@ -175,15 +177,7 @@ export class LineContentElement {
     }
 
     if (unit === 'word' && hasEnrichedLineWords(this.line)) {
-      const previous = this.words?.effects
-      if (
-        previous &&
-        previous.mask === effects.mask &&
-        previous.float.enabled === effects.float.enabled &&
-        previous.float.from === effects.float.from &&
-        previous.float.to === effects.float.to &&
-        previous.emphasis === effects.emphasis
-      ) {
+      if (isSameWordEffects(this.words?.effects, effects)) {
         return false
       }
 

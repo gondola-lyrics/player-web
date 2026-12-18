@@ -1,0 +1,93 @@
+import type { TimeRange } from '@gondola-lyrics/model/common'
+import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
+import type { EmphasisFloatBaseline } from './curve'
+
+import { resolveWordEmphasisConfig } from '@root/lyric/renderer/components/word/config'
+
+import { CurveEmphasisDriver } from './curve'
+
+const DEFAULT_INLINE_PADDING_EM = 0.25
+const GLOW_HALO_MULTIPLIER = 1.6
+const MAX_SPREAD_CHARS = 10
+
+export interface EmphasisPadding {
+  /**
+   * Horizontal safety padding in `em` required on `.wipe` to prevent clipping scale, spread, and glow.
+   */
+  readonly inlineEm: number
+  /**
+   * Vertical safety padding in `em` required on `.wipe` to prevent clipping scale, lift, and glow.
+   */
+  readonly blockEm: number
+}
+
+const round = (value: number): number => {
+  return Math.round(value * 1000) / 1000
+}
+
+/**
+ * Computes relative `em` safety padding for `.wipe` from the active emphasis configuration and character count.
+ */
+export const computeEmphasisPadding = (rawConfig: Readonly<WordEmphasisConfigRequired>, charCount: number, background: boolean): EmphasisPadding => {
+  const config = resolveWordEmphasisConfig(rawConfig)
+  const { scale, spread, glow, lift } = config.effects
+  const maxIntensity = config.intensity.max
+
+  const scaleExtra = scale.enabled ? Math.max(0, scale.amount * maxIntensity) : 0
+  const halfSpan = Math.max(0, Math.min(charCount, MAX_SPREAD_CHARS) - 1) / 2
+  const spreadInline = spread.enabled ? Math.abs(spread.horizontal) * maxIntensity * halfSpan : 0
+  const spreadBlock = spread.enabled ? Math.abs(spread.vertical) * maxIntensity : 0
+  const glowExtra = glow.enabled && glow.opacity > 0 ? glow.radius * GLOW_HALO_MULTIPLIER : 0
+  const liftExtra = lift.enabled ? Math.abs(lift.offset) * (background ? lift.backgroundScale : 1) : 0
+
+  return {
+    inlineEm: round(Math.max(DEFAULT_INLINE_PADDING_EM, glowExtra + spreadInline + scaleExtra * 0.5)),
+    blockEm: round(Math.max(0, glowExtra + liftExtra + spreadBlock + scaleExtra * 0.5)),
+  }
+}
+
+/**
+ * Coordinates customizable vocal emphasis animations for a single timed word.
+ */
+export class EmphasisAnimation {
+  private readonly driver: CurveEmphasisDriver
+
+  constructor(
+    word: HTMLElement,
+    chars: readonly HTMLElement[],
+    range: TimeRange,
+    block: TimeRange | undefined,
+    background: boolean,
+    isLastWord: boolean,
+    rawConfig: Readonly<WordEmphasisConfigRequired>,
+    baseline: EmphasisFloatBaseline = { from: 0, to: 0 },
+  ) {
+    const config = resolveWordEmphasisConfig(rawConfig)
+    this.driver = new CurveEmphasisDriver(
+      {
+        word,
+        chars,
+        range,
+        block,
+        background,
+        isLastWord,
+        baseline,
+      },
+      config,
+    )
+  }
+
+  /**
+   * Synchronizes emphasis playback, pause, seek, and deactivation wind-down with the line's active state.
+   */
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+    this.driver.updateState(active, lyricTime, playing, timeChanged)
+  }
+
+  /**
+   * Cancels native emphasis animations and clears inline styles.
+   */
+  dispose() {
+    this.driver.dispose()
+  }
+}
