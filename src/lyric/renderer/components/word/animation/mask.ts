@@ -34,7 +34,8 @@ interface MaskLayer {
 interface MaskGeometry {
   width: number
   feather: number
-  padding: number
+  paddingLeft: number
+  paddingRight: number
   layers: MaskLayer[]
 }
 
@@ -141,8 +142,9 @@ const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
   const width = Math.ceil(Number.parseFloat(style?.width ?? '') || word.clientWidth)
   const height = word.clientHeight
 
-  const padding = Number.parseFloat(style?.paddingLeft ?? '') || 0
-  const single: MaskGeometry = { width, feather: height * 0.5, padding, layers: [] }
+  const paddingLeft = Number.parseFloat(style?.paddingLeft ?? '') || 0
+  const paddingRight = Number.parseFloat(style?.paddingRight ?? '') || 0
+  const single: MaskGeometry = { width, feather: height * 0.5, paddingLeft, paddingRight, layers: [] }
   if (width === 0 || height === 0) {
     return single
   }
@@ -156,7 +158,7 @@ const measureWord = ({ word, wipe }: MaskWord): MaskGeometry => {
   const layers = buildMaskLayers(rows, width, height, paddingBlock)
   // Treat wrapped rows as one sweep so the highlight continues across line breaks.
   const virtualWidth = layers.reduce((sum, layer) => sum + layer.width, 0)
-  return { width: virtualWidth, feather: (height / layers.length) * 0.5, padding, layers }
+  return { width: virtualWidth, feather: (height / layers.length) * 0.5, paddingLeft, paddingRight, layers }
 }
 
 const sampleLineTime = (time: number, lineTime?: TimeRange): number => {
@@ -176,7 +178,8 @@ const isSameGeometry = (previous: MaskGeometry | undefined, next: MaskGeometry):
     !previous ||
     previous.width !== next.width ||
     previous.feather !== next.feather ||
-    previous.padding !== next.padding ||
+    previous.paddingLeft !== next.paddingLeft ||
+    previous.paddingRight !== next.paddingRight ||
     previous.layers.length !== next.layers.length
   ) {
     return false
@@ -221,15 +224,16 @@ const mountMask = (part: MaskPart) => {
   }
 
   if (part.image === undefined || part.size === undefined) {
-    const { width, feather, padding, layers } = geometry
+    const { width, feather, paddingLeft, paddingRight, layers } = geometry
+    const paddingInline = paddingLeft + paddingRight
     if (layers.length === 0) {
-      const expandedWidth = width + padding
+      const expandedWidth = width + paddingInline
       part.image = maskGradient(expandedWidth, feather)
-      // Extend both solid-color ends without shifting the sweep over the text.
+      // Cover both inline safety pads so overflow ink, spread, and glow remain fully lit at rest.
       part.size = `${2 * expandedWidth + feather}px 100%`
     } else {
-      part.image = layers.map((layer) => maskGradient(layer.width + padding, feather)).join(', ')
-      part.size = layers.map((layer) => `${2 * (layer.width + padding) + feather}px ${layer.height}px`).join(', ')
+      part.image = layers.map((layer) => maskGradient(layer.width + paddingInline, feather)).join(', ')
+      part.size = layers.map((layer) => `${2 * (layer.width + paddingInline) + feather}px ${layer.height}px`).join(', ')
     }
   }
 
@@ -246,8 +250,10 @@ const paintWord = (part: MaskPart, cursor: number) => {
     return
   }
 
-  const { width, feather, layers } = geometry
-  const position = Math.min(0, Math.max(-width - feather, cursor - part.start - width - 2 * feather))
+  const { width, feather, paddingLeft, paddingRight, layers } = geometry
+  const paddingInline = paddingLeft + paddingRight
+  const expandedWidth = width + paddingInline
+  const position = Math.min(0, Math.max(-expandedWidth - feather, cursor - part.start - width - paddingRight - 2 * feather))
   if (position === part.position) {
     return
   }
@@ -262,7 +268,8 @@ const paintWord = (part: MaskPart, cursor: number) => {
   part.wipe.style.maskPosition = layers
     .map((layer) => {
       remaining -= layer.width
-      const offset = Math.min(0, Math.max(-layer.width - feather, position + remaining))
+      const layerExpanded = layer.width + paddingInline
+      const offset = Math.min(0, Math.max(-layerExpanded - feather, position + remaining))
       return `${layer.left + offset}px ${layer.top}px`
     })
     .join(', ')
@@ -417,9 +424,12 @@ export class MaskAnimationHost {
     const entry = group.index === 0 ? progress : 1
     const exit = group.index === parts.length - 1 ? progress : 0
 
+    const startPad = parts[0]?.geometry?.paddingLeft ?? 0
+    const endPad = parts[parts.length - 1]?.geometry?.paddingRight ?? 0
+
     for (const target of parts) {
       const feather = target.geometry?.feather ?? 0
-      paintWord(target, distance + feather * (1.5 * entry + 0.5 * exit))
+      paintWord(target, distance + feather * (1.5 * entry + 0.5 * exit) - startPad * (1 - entry) + endPad * exit)
     }
   }
 }

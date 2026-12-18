@@ -7,11 +7,14 @@ import type { WordEffects } from './config'
 import { EnrichedWordType } from '@gondola-lyrics/model/enriched'
 
 import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/style/css'
+import { segmentGraphemes } from '@root/lyric/utils'
 
 import { MaskAnimationHost, FloatAnimation, EmphasisAnimation } from './animation'
 
-const EMPHASIZE_PADDING_HORIZONTAL = buildRootVariableKey('emphasize-padding-horizontal')
-const EMPHASIZE_PADDING_VERTICAL = buildRootVariableKey('emphasize-padding-vertical')
+const WIPE_PADDING_INLINE = buildRootVariableKey('wipe-padding-inline')
+const WIPE_PADDING_BLOCK = buildRootVariableKey('wipe-padding-block')
+const EMPHASIS_PADDING_INLINE = '0.55em'
+const EMPHASIS_PADDING_BLOCK = '0.45em'
 
 export class WordElement {
   readonly element: HTMLSpanElement
@@ -43,17 +46,13 @@ export class WordElement {
 
     const chars: HTMLSpanElement[] = []
     if (effects.emphasis && source.time && source.emphasis?.value) {
-      const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(source.text)
-      for (const { segment } of segments) {
+      for (const segment of segmentGraphemes(source.text)) {
         const char = document.createElement('span')
         char.className = buildClassName('char')
         char.textContent = segment
         this.word.appendChild(char)
         chars.push(char)
       }
-
-      this.element.style.setProperty(EMPHASIZE_PADDING_HORIZONTAL, '9px')
-      this.element.style.setProperty(EMPHASIZE_PADDING_VERTICAL, '5px')
     } else {
       this.word.textContent = source.text
     }
@@ -61,15 +60,18 @@ export class WordElement {
     this.wipe.appendChild(this.word)
     this.element.appendChild(this.wipe)
 
+    let floatPadding = 0
     if (source.time && effects.float.enabled) {
       this.float = new FloatAnimation(this.word, source.time, block, effects.float)
-      const padding = Math.max(Math.abs(this.float.from), Math.abs(this.float.to))
-      // Extend the stationary mask to cover both offsets without changing the line's footprint.
-      this.wipe.style.paddingBlock = `${padding}px`
-      this.wipe.style.marginBlock = `${-padding}px`
+      floatPadding = Math.max(Math.abs(this.float.from), Math.abs(this.float.to))
     }
     if (source.time && chars.length > 0) {
       this.emphasis = new EmphasisAnimation(chars, source.time, block, background)
+      // Keep safety padding on the stationary wipe surface in em units so glow and scale adapt to font size.
+      this.wipe.style.setProperty(WIPE_PADDING_INLINE, `max(0.25em, ${EMPHASIS_PADDING_INLINE})`)
+      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, floatPadding > 0 ? `max(${floatPadding}px, ${EMPHASIS_PADDING_BLOCK})` : EMPHASIS_PADDING_BLOCK)
+    } else if (floatPadding > 0) {
+      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${floatPadding}px`)
     }
   }
 

@@ -8,8 +8,6 @@
   @include apply-line-font('main-syllable');
 
   .#{build-class-name('cell')} {
-    @include set-root-variable('emphasize-padding-horizontal', 0px);
-    @include set-root-variable('emphasize-padding-vertical', 0px);
     @include set-root-variable('word-gap', 0px);
     @include set-root-variable('word-align-top', 0px);
 
@@ -18,18 +16,22 @@
     max-inline-size: 100%;
     min-inline-size: 0;
     padding-top: build-root-variable('word-align-top');
-    margin: calc(-1 * #{build-root-variable('emphasize-padding-vertical')})
-      calc(#{build-root-variable('word-gap')} - #{build-root-variable('emphasize-padding-horizontal')});
+    margin: 0 build-root-variable('word-gap');
   }
 
   .#{build-class-name('wipe')} {
+    @include set-root-variable('wipe-padding-inline', 0.25em);
+    @include set-root-variable('wipe-padding-block', 0px);
+
     display: inline-block;
     vertical-align: top;
     max-inline-size: 100%;
     min-inline-size: 0;
-    // Glyph ink can extend past its advance width without taking extra layout space.
-    padding-inline: 0.25em;
-    margin-inline: -0.25em;
+    // Glyph ink, word lift, and emphasis effects can extend past advance bounds without shifting layout.
+    padding-inline: build-root-variable('wipe-padding-inline');
+    margin-inline: calc(-1 * #{build-root-variable('wipe-padding-inline')});
+    padding-block: build-root-variable('wipe-padding-block');
+    margin-block: calc(-1 * #{build-root-variable('wipe-padding-block')});
   }
 
   .#{build-class-name('masked')} {
@@ -45,7 +47,6 @@
     max-inline-size: 100%;
     min-inline-size: 0;
     transition: opacity 0.8s ease;
-    padding: build-root-variable('emphasize-padding-vertical') build-root-variable('emphasize-padding-horizontal');
 
     @include apply-line-style('main-syllable', currentColor, 0.6);
   }
