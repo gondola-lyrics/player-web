@@ -7,9 +7,18 @@ import { NButton, NForm, NFormItem, NInput, NInputNumber, NSelect, NSwitch } fro
 import { computed } from 'vue'
 
 type BooleanPath =
-  'enabled' | 'lastWord.enabled' | 'effects.scale.enabled' | 'effects.spread.enabled' | 'effects.glow.enabled' | 'effects.lift.enabled'
+  | 'enabled'
+  | 'trigger.mergeAdjacent'
+  | 'lastWord.enabled'
+  | 'effects.scale.enabled'
+  | 'effects.spread.enabled'
+  | 'effects.glow.enabled'
+  | 'effects.lift.enabled'
 
 type NumberPath =
+  | 'trigger.minDuration'
+  | 'trigger.minChars'
+  | 'trigger.maxChars'
   | 'driver.curve.peakOffset'
   | 'driver.curve.staggerRatio'
   | 'intensity.minDuration'
@@ -47,6 +56,10 @@ const emphasis = computed(() => {
   return props.settings.listConfig.value.content.word.emphasis
 })
 
+const trigger = computed(() => {
+  return emphasis.value.trigger
+})
+
 const curve = computed(() => {
   return emphasis.value.driver.curve
 })
@@ -69,6 +82,22 @@ const release = computed(() => {
 
 const emphasisConfig = computed(() => {
   return props.player.list.config.scope('content.word.emphasis')
+})
+
+const triggerSources = computed(() => {
+  return [
+    { value: 'auto', label: props.i18n.t('settings.emphasis.triggerSourceAuto') },
+    { value: 'model', label: props.i18n.t('settings.emphasis.triggerSourceModel') },
+    { value: 'rule', label: props.i18n.t('settings.emphasis.triggerSourceRule') },
+  ]
+})
+
+const cjkModes = computed(() => {
+  return [
+    { value: 'full', label: props.i18n.t('settings.emphasis.triggerCjkFull') },
+    { value: 'wave', label: props.i18n.t('settings.emphasis.triggerCjkWave') },
+    { value: 'none', label: props.i18n.t('settings.emphasis.triggerCjkNone') },
+  ]
 })
 
 const intensityModes = computed(() => {
@@ -113,6 +142,18 @@ const normalizeString = (path: StringPath, current: string, fallback: string) =>
   }
 }
 
+const updateTriggerSource = (value: unknown) => {
+  if (value === 'auto' || value === 'model' || value === 'rule') {
+    emphasisConfig.value.merge('trigger.source', value)
+  }
+}
+
+const updateCjkMode = (value: unknown) => {
+  if (value === 'full' || value === 'wave' || value === 'none') {
+    emphasisConfig.value.merge('trigger.cjk', value)
+  }
+}
+
 const updateIntensityMode = (value: unknown) => {
   if (value === 'power' || value === 'linear' || value === 'fixed') {
     emphasisConfig.value.merge('intensity.mode', value)
@@ -144,6 +185,79 @@ const updateLiftMode = (value: unknown) => {
     </NFormItem>
 
     <template v-if="emphasis.enabled">
+      <div class="settings-subheading">{{ i18n.t('settings.emphasis.triggerTitle') }}</div>
+
+      <div class="field-pair">
+        <NFormItem :label="i18n.t('settings.emphasis.triggerSource')">
+          <NSelect
+            :value="trigger.source"
+            :disabled="disabled"
+            :options="triggerSources"
+            :aria-label="i18n.t('settings.emphasis.triggerSource')"
+            @update:value="updateTriggerSource"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.emphasis.triggerCjk')">
+          <NSelect
+            :value="trigger.cjk"
+            :disabled="disabled"
+            :options="cjkModes"
+            :aria-label="i18n.t('settings.emphasis.triggerCjk')"
+            @update:value="updateCjkMode"
+          />
+        </NFormItem>
+      </div>
+
+      <template v-if="trigger.source !== 'model'">
+        <NFormItem :label="i18n.t('settings.emphasis.triggerMinDuration')">
+          <NInputNumber
+            :value="trigger.minDuration"
+            :disabled="disabled"
+            :min="0"
+            :step="50"
+            :precision="0"
+            :aria-label="i18n.t('settings.emphasis.triggerMinDuration')"
+            @update:value="mergeNumber('trigger.minDuration', $event)"
+          />
+        </NFormItem>
+
+        <div class="field-pair">
+          <NFormItem :label="i18n.t('settings.emphasis.triggerMinChars')">
+            <NInputNumber
+              :value="trigger.minChars"
+              :disabled="disabled"
+              :min="1"
+              :max="trigger.maxChars"
+              :step="1"
+              :precision="0"
+              :aria-label="i18n.t('settings.emphasis.triggerMinChars')"
+              @update:value="mergeNumber('trigger.minChars', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.emphasis.triggerMaxChars')">
+            <NInputNumber
+              :value="trigger.maxChars"
+              :disabled="disabled"
+              :min="trigger.minChars"
+              :max="30"
+              :step="1"
+              :precision="0"
+              :aria-label="i18n.t('settings.emphasis.triggerMaxChars')"
+              @update:value="mergeNumber('trigger.maxChars', $event)"
+            />
+          </NFormItem>
+        </div>
+      </template>
+
+      <NFormItem :label="i18n.t('settings.emphasis.triggerMergeAdjacent')">
+        <NSwitch
+          :value="trigger.mergeAdjacent"
+          :disabled="disabled"
+          :aria-label="i18n.t('settings.emphasis.triggerMergeAdjacent')"
+          @update:value="mergeBoolean('trigger.mergeAdjacent', $event)"
+        />
+      </NFormItem>
+
       <div class="settings-subheading">{{ i18n.t('settings.emphasis.curveTitle') }}</div>
 
       <div class="field-pair">
