@@ -30,10 +30,61 @@ export interface WordFloatConfig extends WordEffectConfig {
   to?: number
 }
 
+export type WordEmphasisTriggerSource = 'auto' | 'model' | 'rule'
+export type WordEmphasisCjkMode = 'full' | 'wave' | 'none'
 export type WordEmphasisDriverMode = 'curve'
 export type WordEmphasisIntensityMode = 'power' | 'linear' | 'fixed'
 export type WordEmphasisGlowScope = 'char' | 'word'
 export type WordEmphasisLiftMode = 'replace' | 'add'
+
+/**
+ * Trigger rules and syllable grouping controlling which words receive vocal emphasis.
+ */
+export interface WordEmphasisTriggerConfig {
+  /**
+   * Determines how emphasis eligibility is decided:
+   * `'auto'` uses model annotations when present anywhere in the lyric and falls back to local rules otherwise;
+   * `'model'` strictly follows `word.emphasis.value`;
+   * `'rule'` evaluates local rules while still honoring explicit non-derived declarations (`derived === false`).
+   *
+   * @default 'auto'
+   */
+  source?: WordEmphasisTriggerSource
+  /**
+   * Minimum word duration in milliseconds required by rule-based triggering.
+   *
+   * @default 1000
+   */
+  minDuration?: number
+  /**
+   * Minimum trimmed grapheme count for non-CJK words under rule-based triggering.
+   *
+   * @default 2
+   */
+  minChars?: number
+  /**
+   * Maximum trimmed grapheme count for non-CJK words under rule-based triggering.
+   *
+   * @default 7
+   */
+  maxChars?: number
+  /**
+   * Emphasis rendering strategy for words containing Han ideographs or Japanese kana:
+   * `'full'` applies all configured channels;
+   * `'wave'` applies per-character wave lift only (without scale, spread, or glow);
+   * `'none'` disables emphasis on CJK words.
+   *
+   * @default 'full'
+   */
+  cjk?: WordEmphasisCjkMode
+  /**
+   * Groups adjacent non-CJK syllables without intervening whitespace into one emphasis unit
+   * while keeping per-syllable highlight masks independent.
+   *
+   * @default true
+   */
+  mergeAdjacent?: boolean
+}
 
 /**
  * Keyframe curve settings driving WAAPI emphasis envelopes.
@@ -309,6 +360,7 @@ export interface WordEmphasisReleaseConfig {
  * Customizable vocal emphasis animation settings for timed words.
  */
 export interface WordEmphasisConfig extends WordEffectConfig {
+  trigger?: WordEmphasisTriggerConfig
   driver?: WordEmphasisDriverConfig
   intensity?: WordEmphasisIntensityConfig
   lastWord?: WordEmphasisLastWordConfig
@@ -342,10 +394,19 @@ export interface WordEffects {
   readonly float: Readonly<WordConfigRequired['float']>
   readonly emphasis: Readonly<WordEmphasisConfigRequired>
   readonly reducedMotion: boolean
+  readonly hasModelEmphasis: boolean
 }
 
 const DEFAULT_EMPHASIS: WordEmphasisConfigRequired = Object.freeze({
   enabled: true,
+  trigger: Object.freeze({
+    source: 'auto',
+    minDuration: 1000,
+    minChars: 2,
+    maxChars: 7,
+    cjk: 'full',
+    mergeAdjacent: true,
+  }),
   driver: Object.freeze({
     mode: 'curve',
     curve: Object.freeze({
@@ -424,11 +485,21 @@ const nonEmptyString = (value: string, fallback: string): string => {
  * Clamps and normalizes an emphasis configuration snapshot so invalid numeric or string inputs cannot break animation math.
  */
 export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigRequired>): WordEmphasisConfigRequired => {
+  const minChars = Math.max(1, Math.floor(finite(config.trigger.minChars, DEFAULT_EMPHASIS.trigger.minChars)))
+  const maxChars = Math.max(minChars, Math.floor(finite(config.trigger.maxChars, DEFAULT_EMPHASIS.trigger.maxChars)))
   const min = clamp(finite(config.intensity.min, DEFAULT_EMPHASIS.intensity.min), 0, 1)
   const max = clamp(finite(config.intensity.max, DEFAULT_EMPHASIS.intensity.max), min, 1)
 
   return {
     enabled: Boolean(config.enabled),
+    trigger: {
+      source: config.trigger.source === 'model' || config.trigger.source === 'rule' ? config.trigger.source : 'auto',
+      minDuration: Math.max(0, finite(config.trigger.minDuration, DEFAULT_EMPHASIS.trigger.minDuration)),
+      minChars,
+      maxChars,
+      cjk: config.trigger.cjk === 'wave' || config.trigger.cjk === 'none' ? config.trigger.cjk : 'full',
+      mergeAdjacent: Boolean(config.trigger.mergeAdjacent),
+    },
     driver: {
       mode: 'curve',
       curve: {

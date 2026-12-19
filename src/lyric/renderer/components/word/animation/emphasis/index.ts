@@ -1,10 +1,14 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
 import type { EmphasisFloatBaseline } from './curve'
+import type { ActiveEmphasisVariant } from './trigger'
 
 import { resolveWordEmphasisConfig } from '@root/lyric/renderer/components/word/config'
 
 import { CurveEmphasisDriver } from './curve'
+
+export type { ActiveEmphasisVariant, EmphasisUnit, EmphasisVariant } from './trigger'
+export { evaluateEmphasisUnit, groupWordUnits, hasModelEmphasis } from './trigger'
 
 const DEFAULT_INLINE_PADDING_EM = 0.25
 const GLOW_HALO_MULTIPLIER = 1.6
@@ -26,19 +30,31 @@ const round = (value: number): number => {
 }
 
 /**
- * Computes relative `em` safety padding for `.wipe` from the active emphasis configuration and character count.
+ * Computes relative `em` safety padding for `.wipe` from the active emphasis configuration, character count, and variant.
  */
-export const computeEmphasisPadding = (rawConfig: Readonly<WordEmphasisConfigRequired>, charCount: number, background: boolean): EmphasisPadding => {
+export const computeEmphasisPadding = (
+  rawConfig: Readonly<WordEmphasisConfigRequired>,
+  charCount: number,
+  background: boolean,
+  variant: ActiveEmphasisVariant = 'full',
+): EmphasisPadding => {
   const config = resolveWordEmphasisConfig(rawConfig)
   const { scale, spread, glow, lift } = config.effects
-  const maxIntensity = config.intensity.max
+  const liftExtra = lift.enabled ? Math.abs(lift.offset) * (background ? lift.backgroundScale : 1) : 0
 
+  if (variant === 'wave') {
+    return {
+      inlineEm: DEFAULT_INLINE_PADDING_EM,
+      blockEm: round(Math.max(0, liftExtra)),
+    }
+  }
+
+  const maxIntensity = config.intensity.max
   const scaleExtra = scale.enabled ? Math.max(0, scale.amount * maxIntensity) : 0
   const halfSpan = Math.max(0, Math.min(charCount, MAX_SPREAD_CHARS) - 1) / 2
   const spreadInline = spread.enabled ? Math.abs(spread.horizontal) * maxIntensity * halfSpan : 0
   const spreadBlock = spread.enabled ? Math.abs(spread.vertical) * maxIntensity : 0
   const glowExtra = glow.enabled && glow.opacity > 0 ? glow.radius * GLOW_HALO_MULTIPLIER : 0
-  const liftExtra = lift.enabled ? Math.abs(lift.offset) * (background ? lift.backgroundScale : 1) : 0
 
   return {
     inlineEm: round(Math.max(DEFAULT_INLINE_PADDING_EM, glowExtra + spreadInline + scaleExtra * 0.5)),
@@ -47,30 +63,32 @@ export const computeEmphasisPadding = (rawConfig: Readonly<WordEmphasisConfigReq
 }
 
 /**
- * Coordinates customizable vocal emphasis animations for a single timed word.
+ * Coordinates customizable vocal emphasis animations for a timed word or grouped syllable unit.
  */
 export class EmphasisAnimation {
   private readonly driver: CurveEmphasisDriver
 
   constructor(
-    word: HTMLElement,
+    words: readonly HTMLElement[],
     chars: readonly HTMLElement[],
     range: TimeRange,
     block: TimeRange | undefined,
     background: boolean,
     isLastWord: boolean,
     rawConfig: Readonly<WordEmphasisConfigRequired>,
+    variant: ActiveEmphasisVariant = 'full',
     baseline: EmphasisFloatBaseline = { from: 0, to: 0 },
   ) {
     const config = resolveWordEmphasisConfig(rawConfig)
     this.driver = new CurveEmphasisDriver(
       {
-        word,
+        words,
         chars,
         range,
         block,
         background,
         isLastWord,
+        variant,
         baseline,
       },
       config,

@@ -9,6 +9,7 @@ import { TimingLevel } from '@gondola-lyrics/model/common'
 import { LineElement } from '@root/lyric/renderer/components/line'
 import { resolveContentDisplay } from '@root/lyric/renderer/components/line/content'
 import { applyLineInteraction, clearLineInteraction } from '@root/lyric/renderer/components/line/interaction/style'
+import { hasModelEmphasis } from '@root/lyric/renderer/components/word/animation'
 import { buildClassName } from '@root/lyric/renderer/style/css'
 import { RenderTimeline } from '@root/lyric/renderer/timeline'
 import { ConfigManager, Event } from '@root/utils'
@@ -46,6 +47,7 @@ export class ListMode implements RenderMode {
 
   private lines: LineElement[] = []
   private lineTimings: readonly ScrollRowTiming[] = []
+  private modelHasEmphasis = false
   private duet?: ListModeConfigRequired['layout']['duet']
   private pendingConfigChanges = new Set<ListModeConfigKeys>()
   private activeIndexes = new Set<number>()
@@ -166,7 +168,8 @@ export class ListMode implements RenderMode {
     }
 
     const { document, player } = this.host
-    const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true)
+    this.modelHasEmphasis = hasModelEmphasis(player.currentInfo.lines)
+    const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true, this.modelHasEmphasis)
     this.lines = player.currentInfo.lines.map((line, index) => {
       return new LineElement(
         document,
@@ -273,7 +276,7 @@ export class ListMode implements RenderMode {
     if (changes.lyric) {
       this.rebuildLines()
     } else if (configChanges.has('content') || this.motionDirty) {
-      const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true)
+      const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true, this.modelHasEmphasis)
       for (const line of this.lines) {
         const changed = line.updateConfig(display)
         this.layoutDirty ||= changed.layout

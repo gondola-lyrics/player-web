@@ -1,5 +1,6 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
+import type { ActiveEmphasisVariant } from './trigger'
 
 import { getTimeRangeDuration } from '@gondola-lyrics/model/common'
 
@@ -15,12 +16,13 @@ export interface EmphasisFloatBaseline {
 }
 
 export interface EmphasisTarget {
-  readonly word: HTMLElement
+  readonly words: readonly HTMLElement[]
   readonly chars: readonly HTMLElement[]
   readonly range: TimeRange
   readonly block: TimeRange | undefined
   readonly background: boolean
   readonly isLastWord: boolean
+  readonly variant: ActiveEmphasisVariant
   readonly baseline: EmphasisFloatBaseline
 }
 
@@ -96,7 +98,10 @@ export class CurveEmphasisDriver {
 
   private applyRestingBaseline() {
     const { from } = this.target.baseline
-    this.target.word.style.translate = from === 0 ? '' : `0 ${from}px`
+    const value = from === 0 ? '' : `0 ${from}px`
+    for (const word of this.target.words) {
+      word.style.translate = value
+    }
   }
 
   private clearOrigins() {
@@ -159,8 +164,8 @@ export class CurveEmphasisDriver {
   private createAnimations() {
     this.clearAnimations(false)
 
-    const { word, chars, range, background, isLastWord, baseline } = this.target
-    if (chars.length === 0) {
+    const { words, chars, range, background, isLastWord, variant, baseline } = this.target
+    if (words.length === 0 || chars.length === 0) {
       return
     }
 
@@ -174,10 +179,11 @@ export class CurveEmphasisDriver {
       return
     }
 
+    const isFull = variant === 'full'
     const stagger = (duration * curve.staggerRatio) / chars.length
     const center = (chars.length - 1) / 2
 
-    if (scale.enabled || spread.enabled) {
+    if (isFull && (scale.enabled || spread.enabled)) {
       const peakScale = scale.enabled ? round(1 + scale.amount * intensity.main) : 1
       const offsetY = spread.enabled ? round(spread.vertical * intensity.main) : 0
       const hasCustomOrigin = scale.enabled && scale.origin !== 'center'
@@ -208,10 +214,10 @@ export class CurveEmphasisDriver {
       }
     }
 
-    if (glow.enabled && intensity.glow > 0 && glow.radius > 0 && glow.opacity > 0) {
+    if (isFull && glow.enabled && intensity.glow > 0 && glow.radius > 0 && glow.opacity > 0) {
       const radius = glow.radius * intensity.glow
       const alpha = glow.opacity * intensity.glow
-      const resolvedColor = resolveGlowColor(glow.color, word)
+      const resolvedColor = resolveGlowColor(glow.color, words[0]!)
       const glowFrames: Keyframe[] = [
         { offset: 0, textShadow: buildGlowShadow(radius, resolvedColor, 0), easing: curve.riseEasing },
         { offset: curve.peakOffset, textShadow: buildGlowShadow(radius, resolvedColor, alpha), easing: curve.fallEasing },
@@ -219,13 +225,16 @@ export class CurveEmphasisDriver {
       ]
 
       if (glow.scope === 'word') {
-        this.addTrack(word, glowFrames, {
-          baseDelay: this.wordDelay,
-          duration: duration + stagger * Math.max(0, chars.length - 1),
-          peakOffset: curve.peakOffset,
-          kind: 'pulse',
-          composite: 'replace',
-        })
+        const wordGlowDuration = duration + stagger * Math.max(0, chars.length - 1)
+        for (const word of words) {
+          this.addTrack(word, glowFrames, {
+            baseDelay: this.wordDelay,
+            duration: wordGlowDuration,
+            peakOffset: curve.peakOffset,
+            kind: 'pulse',
+            composite: 'replace',
+          })
+        }
       } else {
         for (const [index, char] of chars.entries()) {
           this.addTrack(char, glowFrames, {
@@ -269,7 +278,9 @@ export class CurveEmphasisDriver {
 
     // Active lift tracks supply the baseline offset so the underlying translate stays free for composition.
     if (createdLift && baseline.from !== 0) {
-      word.style.translate = ''
+      for (const word of words) {
+        word.style.translate = ''
+      }
     }
   }
 
@@ -375,7 +386,11 @@ export class CurveEmphasisDriver {
       return
     }
 
-    const timeline = this.target.word.ownerDocument.timeline
+    if (this.target.words.length === 0) {
+      return
+    }
+
+    const timeline = this.target.words[0]!.ownerDocument.timeline
     const needsCreate = this.tracks.length === 0 || this.releasing || this.tracks[0]!.animation.timeline !== timeline
     if (needsCreate) {
       this.createAnimations()
@@ -438,6 +453,8 @@ export class CurveEmphasisDriver {
    */
   dispose() {
     this.clearAnimations(false)
-    this.target.word.style.translate = ''
+    for (const word of this.target.words) {
+      word.style.translate = ''
+    }
   }
 }

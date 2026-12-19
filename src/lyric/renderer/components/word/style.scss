@@ -7,6 +7,14 @@
 
   @include apply-line-font('main-syllable');
 
+  .#{build-class-name('word-group')} {
+    display: inline-block;
+    vertical-align: top;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    white-space: nowrap;
+  }
+
   .#{build-class-name('cell')} {
     @include set-root-variable('word-gap', 0px);
     @include set-root-variable('word-align-top', 0px);

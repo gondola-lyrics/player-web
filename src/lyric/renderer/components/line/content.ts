@@ -50,7 +50,7 @@ const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
 /**
  * Normalizes a content configuration snapshot into the display settings consumed by line components.
  */
-export const resolveContentDisplay = (content: ContentConfigRequired, reducedMotion = false): ContentDisplay => {
+export const resolveContentDisplay = (content: ContentConfigRequired, reducedMotion = false, hasModelEmphasis = false): ContentDisplay => {
   return {
     unit: content.unit,
     sort: resolveSort(content.sort),
@@ -63,6 +63,7 @@ export const resolveContentDisplay = (content: ContentConfigRequired, reducedMot
       float: content.word.float,
       emphasis: content.word.emphasis,
       reducedMotion,
+      hasModelEmphasis,
     },
   }
 }
