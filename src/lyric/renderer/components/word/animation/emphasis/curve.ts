@@ -3,7 +3,7 @@ import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components
 
 import { getTimeRangeDuration } from '@gondola-lyrics/model/common'
 
-import { buildGlowShadow } from './color'
+import { buildGlowShadow, resolveGlowColor } from './color'
 import { computeEmphasisIntensity } from './intensity'
 
 const LIFT_SAMPLES = 16
@@ -211,10 +211,11 @@ export class CurveEmphasisDriver {
     if (glow.enabled && intensity.glow > 0 && glow.radius > 0 && glow.opacity > 0) {
       const radius = glow.radius * intensity.glow
       const alpha = glow.opacity * intensity.glow
+      const resolvedColor = resolveGlowColor(glow.color, word)
       const glowFrames: Keyframe[] = [
-        { offset: 0, textShadow: buildGlowShadow(radius, glow.color, 0), easing: curve.riseEasing },
-        { offset: curve.peakOffset, textShadow: buildGlowShadow(radius, glow.color, alpha), easing: curve.fallEasing },
-        { offset: 1, textShadow: buildGlowShadow(radius, glow.color, 0) },
+        { offset: 0, textShadow: buildGlowShadow(radius, resolvedColor, 0), easing: curve.riseEasing },
+        { offset: curve.peakOffset, textShadow: buildGlowShadow(radius, resolvedColor, alpha), easing: curve.fallEasing },
+        { offset: 1, textShadow: buildGlowShadow(radius, resolvedColor, 0) },
       ]
 
       if (glow.scope === 'word') {

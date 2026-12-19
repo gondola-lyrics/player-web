@@ -133,19 +133,25 @@ export class LineContentElement {
     const held = this.heldActive && (!this.background || this.lyricTime >= (this.line.time?.start ?? Infinity))
     const active = held || isTimeInTimeRange(this.line.time, this.lyricTime)
     const played = !active && this.lyricTime >= (this.line.time?.end ?? Infinity)
-    this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
-    this.interlude?.updateState(active, this.lyricTime, this.playing, timeChanged)
+    const activeChanged = active !== this.renderedActive
 
-    if (active !== this.renderedActive) {
+    if (activeChanged) {
       this.element.toggleAttribute('active', active)
       this.text?.toggleAttribute('active', active)
       this.renderedActive = active
-      this.onActiveChange(this.index)
     }
     if (played !== this.renderedPlayed) {
       this.element.toggleAttribute('played', played)
       this.text?.toggleAttribute('played', played)
       this.renderedPlayed = played
+    }
+
+    // Update word effects after active attributes settle so mask opacity variables and computed text color reflect the active state.
+    this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
+    this.interlude?.updateState(active, this.lyricTime, this.playing, timeChanged)
+
+    if (activeChanged) {
+      this.onActiveChange(this.index)
     }
   }
 
