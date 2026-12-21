@@ -10,11 +10,17 @@ import { computeEmphasisIntensity } from './intensity'
 const LIFT_SAMPLES = 16
 const REST_TRANSFORM = 'scale3d(1, 1, 1) translate3d(0em, 0em, 0px)'
 
+/**
+ * Vertical float offsets in CSS pixels handed off to emphasis when `lift.mode` is `'replace'`.
+ */
 export interface EmphasisFloatBaseline {
   readonly from: number
   readonly to: number
 }
 
+/**
+ * DOM elements, timing metadata, and active variant shared by curve and spring emphasis drivers.
+ */
 export interface EmphasisTarget {
   readonly words: readonly HTMLElement[]
   readonly chars: readonly HTMLElement[]
@@ -74,8 +80,7 @@ const buildLiftKeyframes = (swellEm: number, baseline: EmphasisFloatBaseline): K
 }
 
 /**
- * WAAPI curve-driven emphasis engine aligned with AMLL's staggered em-unit scaling, glow, lift,
- * and nearest-edge anti-flash wind-down on line deactivation.
+ * WAAPI curve-driven emphasis engine with staggered em-unit scaling, glow, lift, and nearest-edge anti-flash wind-down on line deactivation.
  */
 export class CurveEmphasisDriver {
   private readonly lineStart: number

@@ -30,11 +30,34 @@ export interface WordFloatConfig extends WordEffectConfig {
   to?: number
 }
 
+/**
+ * Strategy selecting whether emphasis eligibility follows lyric annotations, local rules, or automatic fallback.
+ */
 export type WordEmphasisTriggerSource = 'auto' | 'model' | 'rule'
+
+/**
+ * Emphasis rendering strategy applied to words containing Han ideographs or Japanese kana.
+ */
 export type WordEmphasisCjkMode = 'full' | 'wave' | 'none'
-export type WordEmphasisDriverMode = 'curve'
+
+/**
+ * Motion engine driving emphasis animation envelopes.
+ */
+export type WordEmphasisDriverMode = 'curve' | 'spring'
+
+/**
+ * Curve shape mapping word duration to normalized emphasis intensity.
+ */
 export type WordEmphasisIntensityMode = 'power' | 'linear' | 'fixed'
+
+/**
+ * Element granularity targeted by the glow effect.
+ */
 export type WordEmphasisGlowScope = 'char' | 'word'
+
+/**
+ * Composition mode governing how emphasis lift interacts with word-level float.
+ */
 export type WordEmphasisLiftMode = 'replace' | 'add'
 
 /**
@@ -42,9 +65,10 @@ export type WordEmphasisLiftMode = 'replace' | 'add'
  */
 export interface WordEmphasisTriggerConfig {
   /**
-   * Determines how emphasis eligibility is decided:
-   * `'auto'` uses model annotations when present anywhere in the lyric and falls back to local rules otherwise;
-   * `'model'` strictly follows `word.emphasis.value`;
+   * Determines how emphasis eligibility is decided across the lyric.
+   *
+   * `'auto'` uses model annotations when any word in the lyric carries `emphasis`, falling back to local rules otherwise.
+   * `'model'` strictly follows `word.emphasis.value`.
    * `'rule'` evaluates local rules while still honoring explicit non-derived declarations (`derived === false`).
    *
    * @default 'auto'
@@ -69,17 +93,17 @@ export interface WordEmphasisTriggerConfig {
    */
   maxChars?: number
   /**
-   * Emphasis rendering strategy for words containing Han ideographs or Japanese kana:
-   * `'full'` applies all configured channels;
-   * `'wave'` applies per-character wave lift only (without scale, spread, or glow);
+   * Emphasis rendering strategy for words containing Han ideographs or Japanese kana.
+   *
+   * `'full'` applies all configured channels.
+   * `'wave'` applies per-character wave lift only without scale, spread, or glow.
    * `'none'` disables emphasis on CJK words.
    *
    * @default 'full'
    */
   cjk?: WordEmphasisCjkMode
   /**
-   * Groups adjacent non-CJK syllables without intervening whitespace into one emphasis unit
-   * while keeping per-syllable highlight masks independent.
+   * Groups adjacent non-CJK syllables without intervening whitespace into one emphasis unit while keeping per-syllable highlight masks independent.
    *
    * @default true
    */
@@ -97,7 +121,7 @@ export interface WordEmphasisCurveConfig {
    */
   peakOffset?: number
   /**
-   * Share of the word's emphasis duration spread across per-character start delays: `duration * staggerRatio / charCount`.
+   * Share of the word's emphasis duration spread across per-character start delays (`duration * staggerRatio / charCount`).
    * Zero starts all characters together.
    *
    * @default 0.4
@@ -118,11 +142,63 @@ export interface WordEmphasisCurveConfig {
 }
 
 /**
+ * Second-order spring physics parameters driving Apple Music-style elastic emphasis envelopes.
+ */
+export interface WordEmphasisSpringConfig {
+  /**
+   * Maximum natural period in milliseconds for arrival, decay, and glow envelope springs.
+   *
+   * @default 3000
+   */
+  maxPeriod?: number
+  /**
+   * Damping ratio (`zeta`) shared by arrival, decay, and glow envelope springs.
+   * A value of `1` is critically damped, while values below `1` introduce subtle elastic overshoot.
+   *
+   * @default 1
+   */
+  dampingRatio?: number
+  /**
+   * Maximum per-character arrival stagger cap in milliseconds for non-CJK words.
+   *
+   * @default 400
+   */
+  staggerCap?: number
+  /**
+   * Maximum per-character arrival stagger cap in milliseconds for CJK wave lift.
+   *
+   * @default 800
+   */
+  ideographicStaggerCap?: number
+  /**
+   * Multiplier controlling how long each character holds before decay triggers (`duration * holdRatio / charCount`).
+   *
+   * @default 2
+   */
+  holdRatio?: number
+  /**
+   * Stiffness coefficient (`k`) for the baseline neighbor lift spring in CJK wave mode.
+   *
+   * @default 14
+   */
+  neighborStiffness?: number
+  /**
+   * Damping coefficient (`c`) for the baseline neighbor lift spring in CJK wave mode.
+   *
+   * @default 7
+   */
+  neighborDamping?: number
+}
+
+/**
  * Motion engine settings for vocal emphasis.
  */
 export interface WordEmphasisDriverConfig {
   /**
    * Motion engine driving emphasis envelopes.
+   *
+   * `'curve'` uses compositor-driven WAAPI keyframes.
+   * `'spring'` uses closed-form second-order spring physics.
    *
    * @default 'curve'
    */
@@ -131,6 +207,10 @@ export interface WordEmphasisDriverConfig {
    * Keyframe curve settings used when `mode` is `'curve'`.
    */
   curve?: WordEmphasisCurveConfig
+  /**
+   * Second-order spring settings used when `mode` is `'spring'`.
+   */
+  spring?: WordEmphasisSpringConfig
 }
 
 /**
@@ -138,9 +218,11 @@ export interface WordEmphasisDriverConfig {
  */
 export interface WordEmphasisIntensityConfig {
   /**
-   * Duration-to-intensity curve:
-   * `'power'` applies an asymmetric cubic/sqrt curve, `'linear'` scales proportionally to the reference duration,
-   * and `'fixed'` always yields `1`.
+   * Duration-to-intensity mapping curve.
+   *
+   * `'power'` applies an asymmetric cubic-to-sqrt curve.
+   * `'linear'` scales proportionally to the reference duration.
+   * `'fixed'` always yields `1`.
    *
    * @default 'power'
    */
@@ -248,7 +330,8 @@ export interface WordEmphasisSpreadConfig {
    */
   horizontal?: number
   /**
-   * Maximum vertical shift in `em` at full intensity `1`. Negative values move upward.
+   * Maximum vertical shift in `em` at full intensity `1`.
+   * Negative values move upward.
    *
    * @default -0.03
    */
@@ -266,13 +349,17 @@ export interface WordEmphasisGlowConfig {
    */
   enabled?: boolean
   /**
-   * `'char'` animates per-character staggered glow; `'word'` applies one unified glow envelope across the word.
+   * Element granularity targeted by the glow effect.
+   *
+   * `'char'` animates per-character staggered glow.
+   * `'word'` applies one unified glow envelope across the word.
    *
    * @default 'char'
    */
   scope?: WordEmphasisGlowScope
   /**
-   * CSS color for the glow. `'currentColor'` adapts automatically to light and dark themes.
+   * CSS color for the glow.
+   * `'currentColor'` adapts automatically to light and dark themes.
    *
    * @default 'currentColor'
    */
@@ -296,20 +383,23 @@ export interface WordEmphasisGlowConfig {
  */
 export interface WordEmphasisLiftConfig {
   /**
-   * Lifts emphasized characters with a sinusoidal swell over the word duration.
+   * Lifts emphasized characters with a smooth vertical swell over the word duration.
    *
    * @default true
    */
   enabled?: boolean
   /**
-   * `'replace'` hands lift control to emphasis and disables word-level float on emphasized words while holding the float baseline;
+   * Composition mode with word-level float.
+   *
+   * `'replace'` hands lift control to emphasis and disables word-level float on emphasized words while holding the float baseline.
    * `'add'` stacks emphasis lift on top of word-level float.
    *
    * @default 'replace'
    */
   mode?: WordEmphasisLiftMode
   /**
-   * Peak swell vertical offset in `em`. Negative values move upward, matching `float.to` and `spread.vertical`.
+   * Peak swell vertical offset in `em`.
+   * Negative values move upward, matching `float.to` and `spread.vertical`.
    *
    * @default -0.05
    */
@@ -327,7 +417,7 @@ export interface WordEmphasisLiftConfig {
    */
   lead?: number
   /**
-   * Lift duration multiplier relative to the effective emphasis duration.
+   * Multiplier scaling lift duration in `'curve'` mode and baseline lift spring period in `'spring'` mode.
    *
    * @default 1.4
    */
@@ -386,9 +476,19 @@ export interface WordConfig {
   emphasis?: WordEmphasisConfig
 }
 
+/**
+ * Fully resolved word effect configuration with all defaults applied.
+ */
 export type WordConfigRequired = DeepRequired<WordConfig>
+
+/**
+ * Fully resolved vocal emphasis configuration with all defaults applied.
+ */
 export type WordEmphasisConfigRequired = WordConfigRequired['emphasis']
 
+/**
+ * Normalized runtime snapshot of word-level effects passed to `TimedWords`.
+ */
 export interface WordEffects {
   readonly mask: boolean
   readonly float: Readonly<WordConfigRequired['float']>
@@ -397,74 +497,97 @@ export interface WordEffects {
   readonly hasModelEmphasis: boolean
 }
 
-const DEFAULT_EMPHASIS: WordEmphasisConfigRequired = Object.freeze({
+const deepFreeze = <T>(value: T): Readonly<T> => {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) {
+      deepFreeze(child)
+    }
+    Object.freeze(value)
+  }
+
+  return value
+}
+
+const DEFAULT_EMPHASIS: Readonly<WordEmphasisConfigRequired> = deepFreeze({
   enabled: true,
-  trigger: Object.freeze({
+  trigger: {
     source: 'auto',
     minDuration: 1000,
     minChars: 2,
     maxChars: 7,
     cjk: 'full',
     mergeAdjacent: true,
-  }),
-  driver: Object.freeze({
+  },
+  driver: {
     mode: 'curve',
-    curve: Object.freeze({
+    curve: {
       peakOffset: 0.5,
       staggerRatio: 0.4,
       riseEasing: 'cubic-bezier(0.2, 0.4, 0.58, 1)',
       fallEasing: 'cubic-bezier(0.3, 0, 0.58, 1)',
-    }),
-  }),
-  intensity: Object.freeze({
+    },
+    spring: {
+      maxPeriod: 3000,
+      dampingRatio: 1,
+      staggerCap: 400,
+      ideographicStaggerCap: 800,
+      holdRatio: 2,
+      neighborStiffness: 14,
+      neighborDamping: 7,
+    },
+  },
+  intensity: {
     mode: 'power',
     minDuration: 1000,
     scaleReference: 2000,
     glowReference: 3000,
     min: 0,
     max: 1,
-  }),
-  lastWord: Object.freeze({
+  },
+  lastWord: {
     enabled: true,
     intensityScale: 1.6,
     glowScale: 1.5,
     durationScale: 1.2,
-  }),
-  effects: Object.freeze({
-    scale: Object.freeze({
+  },
+  effects: {
+    scale: {
       enabled: true,
       amount: 0.12,
       origin: 'center',
-    }),
-    spread: Object.freeze({
+    },
+    spread: {
       enabled: true,
       horizontal: 0.036,
       vertical: -0.03,
-    }),
-    glow: Object.freeze({
+    },
+    glow: {
       enabled: true,
       scope: 'char',
       color: 'currentColor',
       radius: 0.3,
       opacity: 0.8,
-    }),
-    lift: Object.freeze({
+    },
+    lift: {
       enabled: true,
       mode: 'replace',
       offset: -0.05,
       backgroundScale: 2,
       lead: 0,
       durationScale: 1.4,
-    }),
-  }),
-  release: Object.freeze({
+    },
+  },
+  release: {
     duration: 250,
-  }),
+  },
 })
 
-export const DEFAULT: WordConfigRequired = Object.freeze({
-  mask: Object.freeze({ enabled: true }),
-  float: Object.freeze({ enabled: true, from: 0, to: -2 }),
+/**
+ * Default configuration snapshot for word-level mask, float, and emphasis effects.
+ */
+export const DEFAULT: WordConfigRequired = deepFreeze({
+  mask: { enabled: true },
+  float: { enabled: true, from: 0, to: -2 },
   emphasis: DEFAULT_EMPHASIS,
 })
 
@@ -501,12 +624,21 @@ export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigReq
       mergeAdjacent: Boolean(config.trigger.mergeAdjacent),
     },
     driver: {
-      mode: 'curve',
+      mode: config.driver.mode === 'spring' ? 'spring' : 'curve',
       curve: {
         peakOffset: clamp(finite(config.driver.curve.peakOffset, DEFAULT_EMPHASIS.driver.curve.peakOffset), 0.05, 0.95),
         staggerRatio: clamp(finite(config.driver.curve.staggerRatio, DEFAULT_EMPHASIS.driver.curve.staggerRatio), 0, 2),
         riseEasing: nonEmptyString(config.driver.curve.riseEasing, DEFAULT_EMPHASIS.driver.curve.riseEasing),
         fallEasing: nonEmptyString(config.driver.curve.fallEasing, DEFAULT_EMPHASIS.driver.curve.fallEasing),
+      },
+      spring: {
+        maxPeriod: Math.max(100, finite(config.driver.spring.maxPeriod, DEFAULT_EMPHASIS.driver.spring.maxPeriod)),
+        dampingRatio: clamp(finite(config.driver.spring.dampingRatio, DEFAULT_EMPHASIS.driver.spring.dampingRatio), 0.1, 2),
+        staggerCap: Math.max(0, finite(config.driver.spring.staggerCap, DEFAULT_EMPHASIS.driver.spring.staggerCap)),
+        ideographicStaggerCap: Math.max(0, finite(config.driver.spring.ideographicStaggerCap, DEFAULT_EMPHASIS.driver.spring.ideographicStaggerCap)),
+        holdRatio: Math.max(0.1, finite(config.driver.spring.holdRatio, DEFAULT_EMPHASIS.driver.spring.holdRatio)),
+        neighborStiffness: Math.max(1, finite(config.driver.spring.neighborStiffness, DEFAULT_EMPHASIS.driver.spring.neighborStiffness)),
+        neighborDamping: Math.max(0.1, finite(config.driver.spring.neighborDamping, DEFAULT_EMPHASIS.driver.spring.neighborDamping)),
       },
     },
     intensity: {

@@ -29,6 +29,9 @@ interface WordElementOptions {
   readonly emphasisPadding?: EmphasisPadding
 }
 
+/**
+ * Renders one timed lyric word cell with a stationary mask surface, optional grapheme split, and word-level float animation.
+ */
 export class WordElement {
   readonly element: HTMLSpanElement
   /**
@@ -106,13 +109,26 @@ export class WordElement {
     }
   }
 
+  /**
+   * Cancels the word-level float animation and clears its resting inline offset.
+   */
   dispose() {
     this.float?.dispose()
   }
 }
 
+/**
+ * Manages timed word elements, grouped vocal emphasis animations, and per-syllable highlight masks for one lyric text container.
+ */
 export class TimedWords {
+  /**
+   * Combined timeline cues for highlight masks and frame-stepped emphasis animations.
+   */
   readonly cues: TimeCue[] = []
+  /**
+   * Subset of cues belonging to frame-stepped emphasis drivers so active lines can wake them on state changes.
+   */
+  readonly emphasisCues: TimeCue[] = []
   private readonly words: WordElement[] = []
   private readonly emphases: EmphasisAnimation[] = []
   private readonly mask?: MaskAnimationHost
@@ -198,9 +214,22 @@ export class TimedWords {
 
       if (activeVariant && unit.range && groupChars.length > 0) {
         const baseline = replaceFloat && effects.float.enabled ? { from: floatFrom, to: floatTo } : { from: 0, to: 0 }
-        this.emphases.push(
-          new EmphasisAnimation(groupWords, groupChars, unit.range, range, background, unit.isLastWord, emphasisConfig, activeVariant, baseline),
+        const emphasis = new EmphasisAnimation(
+          groupWords,
+          groupChars,
+          unit.range,
+          range,
+          background,
+          unit.isLastWord,
+          emphasisConfig,
+          activeVariant,
+          baseline,
         )
+        this.emphases.push(emphasis)
+        if (emphasis.cues.length > 0) {
+          this.emphasisCues.push(...emphasis.cues)
+          this.cues.push(...emphasis.cues)
+        }
       }
 
       index = unit.wordIndices[unit.wordIndices.length - 1]! + 1
@@ -227,10 +256,13 @@ export class TimedWords {
   }
 
   /**
-   * Reads highlight geometry without mutating mask styles.
+   * Reads highlight and spring emphasis layout metrics without mutating styles.
    */
   read() {
     this.mask?.read()
+    for (const emphasis of this.emphases) {
+      emphasis.read()
+    }
   }
 
   /**
@@ -248,7 +280,7 @@ export class TimedWords {
   }
 
   /**
-   * Cancels native animations before the caller replaces the text nodes.
+   * Cancels native and spring animations before the caller replaces the text nodes.
    */
   dispose() {
     for (const word of this.words) {

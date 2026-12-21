@@ -1,11 +1,13 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
+import type { TimeCue } from '@root/lyric/renderer/timeline'
 import type { EmphasisFloatBaseline } from './curve'
 import type { ActiveEmphasisVariant } from './trigger'
 
 import { resolveWordEmphasisConfig } from '@root/lyric/renderer/components/word/config'
 
 import { CurveEmphasisDriver } from './curve'
+import { SpringEmphasisDriver } from './spring'
 
 export type { ActiveEmphasisVariant, EmphasisUnit, EmphasisVariant } from './trigger'
 export { evaluateEmphasisUnit, groupWordUnits, hasModelEmphasis } from './trigger'
@@ -13,6 +15,13 @@ export { evaluateEmphasisUnit, groupWordUnits, hasModelEmphasis } from './trigge
 const DEFAULT_INLINE_PADDING_EM = 0.25
 const GLOW_HALO_MULTIPLIER = 1.6
 const MAX_SPREAD_CHARS = 10
+
+interface EmphasisDriver {
+  readonly cue?: TimeCue
+  read?: () => void
+  updateState: (active: boolean, lyricTime: number, playing: boolean, timeChanged?: boolean) => void
+  dispose: () => void
+}
 
 export interface EmphasisPadding {
   /**
@@ -66,7 +75,11 @@ export const computeEmphasisPadding = (
  * Coordinates customizable vocal emphasis animations for a timed word or grouped syllable unit.
  */
 export class EmphasisAnimation {
-  private readonly driver: CurveEmphasisDriver
+  /**
+   * Frame-stepped timeline cues required by the active driver (empty for WAAPI curve drivers).
+   */
+  readonly cues: readonly TimeCue[]
+  private readonly driver: EmphasisDriver
 
   constructor(
     words: readonly HTMLElement[],
@@ -80,19 +93,26 @@ export class EmphasisAnimation {
     baseline: EmphasisFloatBaseline = { from: 0, to: 0 },
   ) {
     const config = resolveWordEmphasisConfig(rawConfig)
-    this.driver = new CurveEmphasisDriver(
-      {
-        words,
-        chars,
-        range,
-        block,
-        background,
-        isLastWord,
-        variant,
-        baseline,
-      },
-      config,
-    )
+    const target = {
+      words,
+      chars,
+      range,
+      block,
+      background,
+      isLastWord,
+      variant,
+      baseline,
+    }
+
+    this.driver = config.driver.mode === 'spring' ? new SpringEmphasisDriver(target, config) : new CurveEmphasisDriver(target, config)
+    this.cues = this.driver.cue ? [this.driver.cue] : []
+  }
+
+  /**
+   * Reads layout metrics during the renderer's batched read pass when required by the active driver.
+   */
+  read() {
+    this.driver.read?.()
   }
 
   /**
@@ -103,7 +123,7 @@ export class EmphasisAnimation {
   }
 
   /**
-   * Cancels native emphasis animations and clears inline styles.
+   * Cancels native or spring emphasis animations and clears inline styles.
    */
   dispose() {
     this.driver.dispose()

@@ -271,6 +271,13 @@ export class LineContentElement {
   }
 
   /**
+   * Timeline entries driving frame-stepped emphasis animations (such as spring drivers).
+   */
+  get emphasisTimeCues(): TimeCue[] {
+    return this.words?.emphasisCues ?? []
+  }
+
+  /**
    * Whether this source renders an instrumental interlude dot indicator.
    */
   get isInterlude(): boolean {

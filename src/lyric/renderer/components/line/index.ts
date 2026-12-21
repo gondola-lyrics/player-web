@@ -210,6 +210,17 @@ export class LineElement implements LineStyleTarget {
   }
 
   /**
+   * Timeline cues driving frame-stepped emphasis animations for this row and its backgrounds.
+   */
+  get emphasisTimeCues(): TimeCue[] {
+    if (this.backgrounds.length === 0) {
+      return this.main.emphasisTimeCues
+    }
+
+    return [...this.main.emphasisTimeCues, ...this.backgrounds.flatMap((background) => background.emphasisTimeCues)]
+  }
+
+  /**
    * Updates the collapsed state of an interlude row and returns whether row layout changed.
    */
   updateInterlude(expanded: boolean): boolean {

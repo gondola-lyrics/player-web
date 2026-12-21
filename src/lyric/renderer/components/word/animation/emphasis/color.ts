@@ -101,8 +101,9 @@ const parseRgbColor = (value: string): ResolvedGlowColor | null => {
 
 /**
  * Resolves a configured glow color against the target element so `'currentColor'` becomes a concrete RGB value.
- * WAAPI degrades `color-mix(in srgb, currentColor ..., transparent)` inside `text-shadow` into discrete 50% steps in Chromium,
- * whereas concrete `rgba()` values interpolate smoothly across every frame.
+ *
+ * Chromium degrades `color-mix(in srgb, currentColor ..., transparent)` inside `text-shadow` to discrete 50% steps in WAAPI.
+ * Concrete `rgba()` values interpolate smoothly across every frame.
  */
 export const resolveGlowColor = (color: string, element?: HTMLElement): ResolvedGlowColor => {
   const trimmed = color.trim()

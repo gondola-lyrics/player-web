@@ -10,9 +10,19 @@ const LEADING_SPACE_RE = /^\s/
 const TRAILING_SPACE_RE = /\s$/
 const PUNCTUATION_ONLY_RE = /^[\p{P}\p{S}]+$/u
 
+/**
+ * Resolved emphasis animation variant for a word unit.
+ */
 export type EmphasisVariant = 'none' | 'full' | 'wave'
+
+/**
+ * Active emphasis variant excluding `'none'`.
+ */
 export type ActiveEmphasisVariant = Exclude<EmphasisVariant, 'none'>
 
+/**
+ * Single word or grouped syllable unit evaluated together for vocal emphasis.
+ */
 export interface EmphasisUnit {
   /**
    * Indices into the line's `words` array belonging to this unit (all `EnrichedWordType.NORMAL`).
@@ -115,8 +125,9 @@ export const hasModelEmphasis = (lines: readonly EnrichedLine[]): boolean => {
 }
 
 /**
- * Groups timed normal words into emphasis units, optionally merging adjacent non-CJK syllables
- * that have no intervening whitespace while preserving per-syllable mask timing.
+ * Groups timed normal words into emphasis units while preserving per-syllable mask timing.
+ *
+ * When `mergeAdjacent` is enabled, contiguous non-CJK syllables without intervening whitespace merge into one unit.
  */
 export const groupWordUnits = (words: readonly EnrichedWord[], mergeAdjacent: boolean): EmphasisUnit[] => {
   let lastNormalIndex = -1
@@ -236,7 +247,8 @@ export const evaluateEmphasisUnit = (
     const duration = unit.range.end - unit.range.start
     const charCount = countGraphemes(trimmed)
     if (ideographic) {
-      qualified = config.trigger.cjk === 'wave' ? charCount > 1 : duration >= config.trigger.minDuration
+      // Multi-character CJK phrases always qualify for wave lift; sustained single characters also qualify above minDuration.
+      qualified = config.trigger.cjk === 'wave' ? charCount > 1 || duration >= config.trigger.minDuration : duration >= config.trigger.minDuration
     } else {
       qualified =
         duration >= config.trigger.minDuration &&

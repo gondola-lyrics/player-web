@@ -333,6 +333,9 @@ export class ListMode implements RenderMode {
     if (fullSync) {
       for (const [index, line] of this.lines.entries()) {
         line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+        if (active.has(index) && line.emphasisTimeCues.length > 0) {
+          this.timeline.wake(line.emphasisTimeCues)
+        }
       }
     } else {
       const dirty = new Set<number>()
@@ -371,7 +374,16 @@ export class ListMode implements RenderMode {
       }
 
       for (const index of dirty) {
-        this.lines[index]?.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+        const line = this.lines[index]
+        if (!line) {
+          continue
+        }
+
+        line.updateState(active.has(index), current.has(index), lyricTime, playing, timeChanged)
+        const emphasisCues = line.emphasisTimeCues
+        if (emphasisCues.length > 0) {
+          this.timeline.wake(emphasisCues)
+        }
       }
     }
 
