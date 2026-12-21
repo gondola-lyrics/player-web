@@ -10,7 +10,7 @@ import { isTimeInTimeRange } from '@gondola-lyrics/model/common'
 import { EnrichedLineType, getEnrichedLineContentText, hasEnrichedLineWords } from '@gondola-lyrics/model/enriched'
 
 import { TimedWords } from '@root/lyric/renderer/components/word'
-import { isSameWordEffects } from '@root/lyric/renderer/components/word/config'
+import { isSameWordEffects, needsWordRebuild } from '@root/lyric/renderer/components/word/config'
 import { buildClassName } from '@root/lyric/renderer/style/css'
 
 import { AnnotationElement, resolveAnnotationText } from './annotation'
@@ -178,14 +178,18 @@ export class LineContentElement {
     this.interactions.contextMenu(this.line, this.index, event)
   }
 
-  private updateText({ unit, effects }: ContentDisplay): boolean {
+  private updateText({ unit, effects }: ContentDisplay): ContentChanges {
     if (!this.text) {
-      return false
+      return { layout: false, timeCues: false }
     }
 
     if (unit === 'word' && hasEnrichedLineWords(this.line)) {
       if (isSameWordEffects(this.words?.effects, effects)) {
-        return false
+        return { layout: false, timeCues: false }
+      }
+
+      if (this.words && !needsWordRebuild(this.words.effects, effects)) {
+        return this.words.updateEmphasis(effects, this.renderedActive === true, this.lyricTime, this.playing)
       }
 
       this.words?.dispose()
@@ -193,7 +197,7 @@ export class LineContentElement {
       this.words = new TimedWords(this.text, this.line.content!.words, this.line.time, this.background, effects)
     } else {
       if (this.words === null) {
-        return false
+        return { layout: false, timeCues: false }
       }
 
       this.words?.dispose()
@@ -202,7 +206,7 @@ export class LineContentElement {
       this.text.textContent = getEnrichedLineContentText(this.line.content)
     }
 
-    return true
+    return { layout: true, timeCues: true }
   }
 
   /**
@@ -213,8 +217,9 @@ export class LineContentElement {
       return this.interlude.updateConfig(display.interlude, display.reducedMotion)
     }
 
-    const timeCues = this.updateText(display)
-    let layout = timeCues
+    const textChanges = this.updateText(display)
+    let layout = textChanges.layout
+    const timeCues = textChanges.timeCues
     if (!this.text) {
       return { layout, timeCues }
     }

@@ -719,3 +719,38 @@ const isEqualValue = (a: unknown, b: unknown): boolean => {
 export const isSameWordEffects = (a: WordEffects | undefined, b: WordEffects): boolean => {
   return a !== undefined && isEqualValue(a, b)
 }
+
+const hasActiveFullChannel = (emphasis: Readonly<WordEmphasisConfigRequired>): boolean => {
+  const { scale, spread, glow, lift } = emphasis.effects
+  return Boolean(scale.enabled || spread.enabled || glow.enabled || lift.enabled)
+}
+
+/**
+ * Returns true when transitioning from `previous` to `next` requires rebuilding `TimedWords` DOM nodes, grapheme splits, syllable groups, or float ownership.
+ */
+export const needsWordRebuild = (previous: WordEffects, next: WordEffects): boolean => {
+  if (
+    previous.mask !== next.mask ||
+    previous.reducedMotion !== next.reducedMotion ||
+    previous.hasModelEmphasis !== next.hasModelEmphasis ||
+    !isEqualValue(previous.float, next.float)
+  ) {
+    return true
+  }
+
+  const prevEmp = previous.emphasis
+  const nextEmp = next.emphasis
+  if (Boolean(prevEmp.enabled) !== Boolean(nextEmp.enabled) || !isEqualValue(prevEmp.trigger, nextEmp.trigger)) {
+    return true
+  }
+
+  if (
+    Boolean(prevEmp.effects.lift.enabled) !== Boolean(nextEmp.effects.lift.enabled) ||
+    (prevEmp.effects.lift.mode === 'add') !== (nextEmp.effects.lift.mode === 'add') ||
+    hasActiveFullChannel(prevEmp) !== hasActiveFullChannel(nextEmp)
+  ) {
+    return true
+  }
+
+  return false
+}

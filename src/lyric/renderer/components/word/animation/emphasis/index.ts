@@ -1,7 +1,7 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
 import type { TimeCue } from '@root/lyric/renderer/timeline'
-import type { EmphasisFloatBaseline } from './curve'
+import type { EmphasisFloatBaseline, EmphasisTarget } from './curve'
 import type { ActiveEmphasisVariant } from './trigger'
 
 import { resolveWordEmphasisConfig } from '@root/lyric/renderer/components/word/config'
@@ -18,6 +18,7 @@ const MAX_SPREAD_CHARS = 10
 
 interface EmphasisDriver {
   readonly cue?: TimeCue
+  readonly measuredWidthFactor?: number
   read?: () => void
   updateState: (active: boolean, lyricTime: number, playing: boolean, timeChanged?: boolean) => void
   dispose: () => void
@@ -36,6 +37,14 @@ export interface EmphasisPadding {
 
 const round = (value: number): number => {
   return Math.round(value * 1000) / 1000
+}
+
+const isSameRange = (a: TimeRange | undefined, b: TimeRange | undefined): boolean => {
+  if (!a || !b) {
+    return a === b
+  }
+
+  return a.start === b.start && a.end === b.end
 }
 
 /**
@@ -75,11 +84,10 @@ export const computeEmphasisPadding = (
  * Coordinates customizable vocal emphasis animations for a timed word or grouped syllable unit.
  */
 export class EmphasisAnimation {
-  /**
-   * Frame-stepped timeline cues required by the active driver (empty for WAAPI curve drivers).
-   */
-  readonly cues: readonly TimeCue[]
-  private readonly driver: EmphasisDriver
+  private readonly target: EmphasisTarget
+  private driver: EmphasisDriver
+  private proxyCue?: TimeCue
+  private widthFactor = 1
 
   constructor(
     words: readonly HTMLElement[],
@@ -92,8 +100,7 @@ export class EmphasisAnimation {
     variant: ActiveEmphasisVariant = 'full',
     baseline: EmphasisFloatBaseline = { from: 0, to: 0 },
   ) {
-    const config = resolveWordEmphasisConfig(rawConfig)
-    const target = {
+    this.target = {
       words,
       chars,
       range,
@@ -104,8 +111,67 @@ export class EmphasisAnimation {
       baseline,
     }
 
-    this.driver = config.driver.mode === 'spring' ? new SpringEmphasisDriver(target, config) : new CurveEmphasisDriver(target, config)
-    this.cues = this.driver.cue ? [this.driver.cue] : []
+    const config = resolveWordEmphasisConfig(rawConfig)
+    this.driver = this.createDriver(config)
+    this.syncProxyCue()
+  }
+
+  private createDriver(config: Readonly<WordEmphasisConfigRequired>): EmphasisDriver {
+    if (config.driver.mode === 'spring') {
+      return new SpringEmphasisDriver(this.target, config, this.widthFactor)
+    }
+
+    return new CurveEmphasisDriver(this.target, config)
+  }
+
+  private syncProxyCue(): boolean {
+    const nextCue = this.driver.cue
+    const previousRange = this.proxyCue?.range
+
+    if (!nextCue) {
+      if (!this.proxyCue) {
+        return false
+      }
+
+      this.proxyCue = undefined
+      return true
+    }
+
+    // Reuse the proxy cue when its timeline bounds are unchanged so spring tweaks skip RenderTimeline rebuilds.
+    if (this.proxyCue && isSameRange(previousRange, nextCue.range)) {
+      return false
+    }
+
+    this.proxyCue = {
+      range: nextCue.range,
+      update: (lyricTime, playing, now) => {
+        return this.driver.cue ? this.driver.cue.update(lyricTime, playing, now) : false
+      },
+    }
+    return true
+  }
+
+  /**
+   * Frame-stepped timeline cues required by the active driver (empty for WAAPI curve drivers).
+   */
+  get cues(): readonly TimeCue[] {
+    return this.proxyCue ? [this.proxyCue] : []
+  }
+
+  /**
+   * Replaces the underlying motion driver in place with updated parameters without rebuilding word DOM nodes.
+   *
+   * Returns true when timeline cue registration or boundaries changed and `RenderTimeline` must be refreshed.
+   */
+  updateConfig(rawConfig: Readonly<WordEmphasisConfigRequired>): boolean {
+    if (this.driver.measuredWidthFactor !== undefined) {
+      this.widthFactor = this.driver.measuredWidthFactor
+    }
+
+    this.driver.dispose()
+    const config = resolveWordEmphasisConfig(rawConfig)
+    this.driver = this.createDriver(config)
+    return this.syncProxyCue()
   }
 
   /**
@@ -113,6 +179,9 @@ export class EmphasisAnimation {
    */
   read() {
     this.driver.read?.()
+    if (this.driver.measuredWidthFactor !== undefined) {
+      this.widthFactor = this.driver.measuredWidthFactor
+    }
   }
 
   /**

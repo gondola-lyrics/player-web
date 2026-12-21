@@ -133,12 +133,14 @@ export class SpringEmphasisDriver {
   constructor(
     private readonly target: EmphasisTarget,
     private readonly config: Readonly<WordEmphasisConfigRequired>,
+    initialWidthFactor = 1,
   ) {
     const { range, block, chars, words, isLastWord, variant } = target
     const spring = config.driver.spring
     const rawDuration = getTimeRangeDuration(range) ?? 0
     const intensity = computeEmphasisIntensity(rawDuration, config.intensity, config.lastWord, isLastWord)
 
+    this.widthFactor = clamp(Number.isFinite(initialWidthFactor) ? initialWidthFactor : 1, MIN_WIDTH_FACTOR, MAX_WIDTH_FACTOR)
     this.startTime = range.start
     this.duration = intensity.duration
     this.mainIntensity = intensity.main
@@ -650,6 +652,13 @@ export class SpringEmphasisDriver {
     }
 
     return true
+  }
+
+  /**
+   * Last measured character width scaling factor, preserved across in-place config hot reloads.
+   */
+  get measuredWidthFactor(): number {
+    return this.widthFactor
   }
 
   /**

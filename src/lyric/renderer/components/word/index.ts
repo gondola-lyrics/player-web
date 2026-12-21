@@ -1,7 +1,7 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { EnrichedWord } from '@gondola-lyrics/model/enriched'
 import type { TimeCue } from '@root/lyric/renderer/timeline'
-import type { EmphasisPadding, EmphasisUnit, MaskWord } from './animation'
+import type { ActiveEmphasisVariant, EmphasisPadding, EmphasisUnit, MaskWord } from './animation'
 import type { WordEffects } from './config'
 
 import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/style/css'
@@ -29,6 +29,22 @@ interface WordElementOptions {
   readonly emphasisPadding?: EmphasisPadding
 }
 
+interface EmphasisGroupRecord {
+  readonly elements: readonly WordElement[]
+  readonly animation: EmphasisAnimation
+  readonly charCount: number
+  readonly variant: ActiveEmphasisVariant
+  padding: EmphasisPadding
+}
+
+/**
+ * Result of an in-place emphasis configuration update on existing `TimedWords` DOM nodes.
+ */
+export interface WordEmphasisUpdateResult {
+  readonly layout: boolean
+  readonly timeCues: boolean
+}
+
 /**
  * Renders one timed lyric word cell with a stationary mask surface, optional grapheme split, and word-level float animation.
  */
@@ -47,6 +63,8 @@ export class WordElement {
    */
   readonly chars: readonly HTMLSpanElement[]
   readonly float?: FloatAnimation
+
+  private readonly floatPadding: number
 
   constructor(options: WordElementOptions) {
     const { document, source, floatRange, block, effects, splitChars, replaceFloat, emphasisPadding } = options
@@ -87,25 +105,34 @@ export class WordElement {
 
     const floatFrom = finiteOr(effects.float.from, DEFAULT.float.from)
     const floatTo = finiteOr(effects.float.to, DEFAULT.float.to)
-    const floatPadding = floatRange && effects.float.enabled ? Math.max(Math.abs(floatFrom), Math.abs(floatTo)) : 0
+    this.floatPadding = floatRange && effects.float.enabled ? Math.max(Math.abs(floatFrom), Math.abs(floatTo)) : 0
 
     if (floatRange && effects.float.enabled && !replaceFloat) {
       this.float = new FloatAnimation(this.word, floatRange, block, effects.float)
     }
 
-    if (emphasisPadding) {
-      if (emphasisPadding.inlineEm > DEFAULT_WIPE_INLINE_EM) {
-        this.wipe.style.setProperty(WIPE_PADDING_INLINE, `${emphasisPadding.inlineEm}em`)
-      }
-      if (floatPadding > 0 && emphasisPadding.blockEm > 0) {
-        this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `max(${floatPadding}px, ${emphasisPadding.blockEm}em)`)
-      } else if (emphasisPadding.blockEm > 0) {
-        this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${emphasisPadding.blockEm}em`)
-      } else if (floatPadding > 0) {
-        this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${floatPadding}px`)
-      }
-    } else if (floatPadding > 0) {
-      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${floatPadding}px`)
+    this.applyPadding(emphasisPadding)
+  }
+
+  /**
+   * Updates inline and block `.wipe` safety padding variables for the active emphasis and float configuration.
+   */
+  applyPadding(emphasisPadding?: EmphasisPadding) {
+    if (emphasisPadding && emphasisPadding.inlineEm > DEFAULT_WIPE_INLINE_EM) {
+      this.wipe.style.setProperty(WIPE_PADDING_INLINE, `${emphasisPadding.inlineEm}em`)
+    } else {
+      this.wipe.style.removeProperty(WIPE_PADDING_INLINE)
+    }
+
+    const blockEm = emphasisPadding?.blockEm ?? 0
+    if (this.floatPadding > 0 && blockEm > 0) {
+      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `max(${this.floatPadding}px, ${blockEm}em)`)
+    } else if (blockEm > 0) {
+      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${blockEm}em`)
+    } else if (this.floatPadding > 0) {
+      this.wipe.style.setProperty(WIPE_PADDING_BLOCK, `${this.floatPadding}px`)
+    } else {
+      this.wipe.style.removeProperty(WIPE_PADDING_BLOCK)
     }
   }
 
@@ -130,16 +157,18 @@ export class TimedWords {
    */
   readonly emphasisCues: TimeCue[] = []
   private readonly words: WordElement[] = []
-  private readonly emphases: EmphasisAnimation[] = []
+  private readonly emphasisGroups: EmphasisGroupRecord[] = []
   private readonly mask?: MaskAnimationHost
+  private currentEffects: WordEffects
 
   constructor(
     text: HTMLElement,
     words: readonly EnrichedWord[],
     range: TimeRange | undefined,
-    background: boolean,
-    readonly effects: WordEffects,
+    private readonly background: boolean,
+    effects: WordEffects,
   ) {
+    this.currentEffects = effects
     const document = text.ownerDocument
     const fragment = document.createDocumentFragment()
     const masked: MaskWord[] = []
@@ -183,6 +212,7 @@ export class TimedWords {
         groupContainer.className = buildClassName('word-group')
       }
 
+      const groupElements: WordElement[] = []
       const groupWords: HTMLSpanElement[] = []
       const groupChars: HTMLSpanElement[] = []
       for (const source of unit.words) {
@@ -203,6 +233,7 @@ export class TimedWords {
           masked.push({ wipe: element.wipe, word: element.word, range: source.time })
         }
 
+        groupElements.push(element)
         groupWords.push(element.word)
         groupChars.push(...element.chars)
         ;(groupContainer ?? fragment).appendChild(element.element)
@@ -212,9 +243,9 @@ export class TimedWords {
         fragment.appendChild(groupContainer)
       }
 
-      if (activeVariant && unit.range && groupChars.length > 0) {
+      if (activeVariant && emphasisPadding && unit.range && groupChars.length > 0) {
         const baseline = replaceFloat && effects.float.enabled ? { from: floatFrom, to: floatTo } : { from: 0, to: 0 }
-        const emphasis = new EmphasisAnimation(
+        const animation = new EmphasisAnimation(
           groupWords,
           groupChars,
           unit.range,
@@ -225,11 +256,13 @@ export class TimedWords {
           activeVariant,
           baseline,
         )
-        this.emphases.push(emphasis)
-        if (emphasis.cues.length > 0) {
-          this.emphasisCues.push(...emphasis.cues)
-          this.cues.push(...emphasis.cues)
-        }
+        this.emphasisGroups.push({
+          elements: groupElements,
+          animation,
+          charCount: animatedCharCount,
+          variant: activeVariant,
+          padding: emphasisPadding,
+        })
       }
 
       index = unit.wordIndices[unit.wordIndices.length - 1]! + 1
@@ -238,8 +271,71 @@ export class TimedWords {
     text.replaceChildren(fragment)
     if (masked.length > 0) {
       this.mask = new MaskAnimationHost(masked, range)
+    }
+
+    this.rebuildCues()
+  }
+
+  private rebuildCues() {
+    this.emphasisCues.length = 0
+    this.cues.length = 0
+
+    for (const group of this.emphasisGroups) {
+      if (group.animation.cues.length > 0) {
+        this.emphasisCues.push(...group.animation.cues)
+      }
+    }
+
+    if (this.emphasisCues.length > 0) {
+      this.cues.push(...this.emphasisCues)
+    }
+
+    if (this.mask) {
       this.cues.push(...this.mask.cues)
     }
+  }
+
+  /**
+   * Current word effects configuration snapshot applied to this instance.
+   */
+  get effects(): WordEffects {
+    return this.currentEffects
+  }
+
+  /**
+   * Updates emphasis animation parameters and `.wipe` safety padding in place without rebuilding word DOM nodes.
+   */
+  updateEmphasis(effects: WordEffects, active: boolean, lyricTime: number, playing: boolean): WordEmphasisUpdateResult {
+    this.currentEffects = effects
+    const emphasisConfig = resolveWordEmphasisConfig(effects.emphasis)
+    let layout = false
+    let timeCues = false
+
+    for (const group of this.emphasisGroups) {
+      const nextPadding = computeEmphasisPadding(emphasisConfig, group.charCount, this.background, group.variant)
+      if (nextPadding.inlineEm !== group.padding.inlineEm || nextPadding.blockEm !== group.padding.blockEm) {
+        for (const element of group.elements) {
+          element.applyPadding(nextPadding)
+        }
+        group.padding = nextPadding
+        layout = true
+      }
+
+      if (group.animation.updateConfig(emphasisConfig)) {
+        timeCues = true
+      }
+
+      // Resample immediately while active so parameter tweaks (including while paused) appear without waiting for a seek.
+      if (active) {
+        group.animation.updateState(true, lyricTime, playing, true)
+      }
+    }
+
+    if (timeCues) {
+      this.rebuildCues()
+    }
+
+    return { layout, timeCues }
   }
 
   /**
@@ -250,8 +346,8 @@ export class TimedWords {
     for (const word of this.words) {
       word.float?.updateState(active, lyricTime, playing, timeChanged)
     }
-    for (const emphasis of this.emphases) {
-      emphasis.updateState(active, lyricTime, playing, timeChanged)
+    for (const group of this.emphasisGroups) {
+      group.animation.updateState(active, lyricTime, playing, timeChanged)
     }
   }
 
@@ -260,8 +356,8 @@ export class TimedWords {
    */
   read() {
     this.mask?.read()
-    for (const emphasis of this.emphases) {
-      emphasis.read()
+    for (const group of this.emphasisGroups) {
+      group.animation.read()
     }
   }
 
@@ -286,8 +382,8 @@ export class TimedWords {
     for (const word of this.words) {
       word.dispose()
     }
-    for (const emphasis of this.emphases) {
-      emphasis.dispose()
+    for (const group of this.emphasisGroups) {
+      group.animation.dispose()
     }
   }
 }

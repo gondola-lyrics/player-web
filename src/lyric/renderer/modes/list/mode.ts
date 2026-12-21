@@ -287,6 +287,14 @@ export class ListMode implements RenderMode {
 
     if (timeCuesChanged) {
       this.timeline.replace(this.lines.flatMap((line) => line.timeCues))
+    } else if (configChanges.has('content.word.emphasis')) {
+      // Wake focused rows so in-place spring parameter updates resume animating even after previous springs settled.
+      for (const index of this.focusedIndexes) {
+        const emphasisCues = this.lines[index]?.emphasisTimeCues
+        if (emphasisCues && emphasisCues.length > 0) {
+          this.timeline.wake(emphasisCues)
+        }
+      }
     }
 
     return timeCuesChanged
