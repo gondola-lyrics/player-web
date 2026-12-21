@@ -21,6 +21,13 @@ type NumberPath =
   | 'trigger.maxChars'
   | 'driver.curve.peakOffset'
   | 'driver.curve.staggerRatio'
+  | 'driver.spring.maxPeriod'
+  | 'driver.spring.dampingRatio'
+  | 'driver.spring.staggerCap'
+  | 'driver.spring.ideographicStaggerCap'
+  | 'driver.spring.holdRatio'
+  | 'driver.spring.neighborStiffness'
+  | 'driver.spring.neighborDamping'
   | 'intensity.minDuration'
   | 'intensity.scaleReference'
   | 'intensity.glowReference'
@@ -60,8 +67,16 @@ const trigger = computed(() => {
   return emphasis.value.trigger
 })
 
+const driver = computed(() => {
+  return emphasis.value.driver
+})
+
 const curve = computed(() => {
   return emphasis.value.driver.curve
+})
+
+const spring = computed(() => {
+  return emphasis.value.driver.spring
 })
 
 const intensity = computed(() => {
@@ -97,6 +112,13 @@ const cjkModes = computed(() => {
     { value: 'full', label: props.i18n.t('settings.emphasis.triggerCjkFull') },
     { value: 'wave', label: props.i18n.t('settings.emphasis.triggerCjkWave') },
     { value: 'none', label: props.i18n.t('settings.emphasis.triggerCjkNone') },
+  ]
+})
+
+const driverModes = computed(() => {
+  return [
+    { value: 'curve', label: props.i18n.t('settings.emphasis.driverCurve') },
+    { value: 'spring', label: props.i18n.t('settings.emphasis.driverSpring') },
   ]
 })
 
@@ -151,6 +173,12 @@ const updateTriggerSource = (value: unknown) => {
 const updateCjkMode = (value: unknown) => {
   if (value === 'full' || value === 'wave' || value === 'none') {
     emphasisConfig.value.merge('trigger.cjk', value)
+  }
+}
+
+const updateDriverMode = (value: unknown) => {
+  if (value === 'curve' || value === 'spring') {
+    emphasisConfig.value.merge('driver.mode', value)
   }
 }
 
@@ -258,49 +286,154 @@ const updateLiftMode = (value: unknown) => {
         />
       </NFormItem>
 
-      <div class="settings-subheading">{{ i18n.t('settings.emphasis.curveTitle') }}</div>
+      <div class="settings-subheading">{{ i18n.t('settings.emphasis.driverTitle') }}</div>
 
-      <div class="field-pair">
-        <NFormItem :label="i18n.t('settings.emphasis.peakOffset')">
-          <NInputNumber
-            :value="curve.peakOffset"
-            :disabled="disabled"
-            :min="0.05"
-            :max="0.95"
-            :step="0.05"
-            :aria-label="i18n.t('settings.emphasis.peakOffset')"
-            @update:value="mergeNumber('driver.curve.peakOffset', $event)"
-          />
-        </NFormItem>
-        <NFormItem :label="i18n.t('settings.emphasis.staggerRatio')">
-          <NInputNumber
-            :value="curve.staggerRatio"
-            :disabled="disabled"
-            :min="0"
-            :max="2"
-            :step="0.05"
-            :aria-label="i18n.t('settings.emphasis.staggerRatio')"
-            @update:value="mergeNumber('driver.curve.staggerRatio', $event)"
-          />
-        </NFormItem>
-      </div>
-
-      <NFormItem :label="i18n.t('settings.emphasis.riseEasing')">
-        <NInput
-          :value="curve.riseEasing"
+      <NFormItem :label="i18n.t('settings.emphasis.driverMode')">
+        <NSelect
+          :value="driver.mode"
           :disabled="disabled"
-          :aria-label="i18n.t('settings.emphasis.riseEasing')"
-          @update:value="mergeString('driver.curve.riseEasing', $event)"
+          :options="driverModes"
+          :aria-label="i18n.t('settings.emphasis.driverMode')"
+          @update:value="updateDriverMode"
         />
       </NFormItem>
-      <NFormItem :label="i18n.t('settings.emphasis.fallEasing')">
-        <NInput
-          :value="curve.fallEasing"
-          :disabled="disabled"
-          :aria-label="i18n.t('settings.emphasis.fallEasing')"
-          @update:value="mergeString('driver.curve.fallEasing', $event)"
-        />
-      </NFormItem>
+
+      <template v-if="driver.mode === 'curve'">
+        <div class="field-pair">
+          <NFormItem :label="i18n.t('settings.emphasis.peakOffset')">
+            <NInputNumber
+              :value="curve.peakOffset"
+              :disabled="disabled"
+              :min="0.05"
+              :max="0.95"
+              :step="0.05"
+              :aria-label="i18n.t('settings.emphasis.peakOffset')"
+              @update:value="mergeNumber('driver.curve.peakOffset', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.emphasis.staggerRatio')">
+            <NInputNumber
+              :value="curve.staggerRatio"
+              :disabled="disabled"
+              :min="0"
+              :max="2"
+              :step="0.05"
+              :aria-label="i18n.t('settings.emphasis.staggerRatio')"
+              @update:value="mergeNumber('driver.curve.staggerRatio', $event)"
+            />
+          </NFormItem>
+        </div>
+
+        <NFormItem :label="i18n.t('settings.emphasis.riseEasing')">
+          <NInput
+            :value="curve.riseEasing"
+            :disabled="disabled"
+            placeholder="cubic-bezier(0.2, 0.4, 0.58, 1)"
+            :aria-label="i18n.t('settings.emphasis.riseEasing')"
+            @update:value="mergeString('driver.curve.riseEasing', $event)"
+            @blur="normalizeString('driver.curve.riseEasing', curve.riseEasing, 'cubic-bezier(0.2, 0.4, 0.58, 1)')"
+          />
+        </NFormItem>
+        <NFormItem :label="i18n.t('settings.emphasis.fallEasing')">
+          <NInput
+            :value="curve.fallEasing"
+            :disabled="disabled"
+            placeholder="cubic-bezier(0.3, 0, 0.58, 1)"
+            :aria-label="i18n.t('settings.emphasis.fallEasing')"
+            @update:value="mergeString('driver.curve.fallEasing', $event)"
+            @blur="normalizeString('driver.curve.fallEasing', curve.fallEasing, 'cubic-bezier(0.3, 0, 0.58, 1)')"
+          />
+        </NFormItem>
+      </template>
+
+      <template v-else>
+        <div class="field-pair">
+          <NFormItem :label="i18n.t('settings.emphasis.springMaxPeriod')">
+            <NInputNumber
+              :value="spring.maxPeriod"
+              :disabled="disabled"
+              :min="100"
+              :step="100"
+              :precision="0"
+              :aria-label="i18n.t('settings.emphasis.springMaxPeriod')"
+              @update:value="mergeNumber('driver.spring.maxPeriod', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.emphasis.springDampingRatio')">
+            <NInputNumber
+              :value="spring.dampingRatio"
+              :disabled="disabled"
+              :min="0.1"
+              :max="2"
+              :step="0.05"
+              :aria-label="i18n.t('settings.emphasis.springDampingRatio')"
+              @update:value="mergeNumber('driver.spring.dampingRatio', $event)"
+            />
+          </NFormItem>
+        </div>
+
+        <div class="field-pair">
+          <NFormItem :label="i18n.t('settings.emphasis.springStaggerCap')">
+            <NInputNumber
+              :value="spring.staggerCap"
+              :disabled="disabled"
+              :min="0"
+              :step="20"
+              :precision="0"
+              :aria-label="i18n.t('settings.emphasis.springStaggerCap')"
+              @update:value="mergeNumber('driver.spring.staggerCap', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.emphasis.springIdeographicStaggerCap')">
+            <NInputNumber
+              :value="spring.ideographicStaggerCap"
+              :disabled="disabled"
+              :min="0"
+              :step="20"
+              :precision="0"
+              :aria-label="i18n.t('settings.emphasis.springIdeographicStaggerCap')"
+              @update:value="mergeNumber('driver.spring.ideographicStaggerCap', $event)"
+            />
+          </NFormItem>
+        </div>
+
+        <NFormItem :label="i18n.t('settings.emphasis.springHoldRatio')">
+          <NInputNumber
+            :value="spring.holdRatio"
+            :disabled="disabled"
+            :min="0.1"
+            :max="5"
+            :step="0.1"
+            :aria-label="i18n.t('settings.emphasis.springHoldRatio')"
+            @update:value="mergeNumber('driver.spring.holdRatio', $event)"
+          />
+        </NFormItem>
+
+        <div class="field-pair">
+          <NFormItem :label="i18n.t('settings.emphasis.springNeighborStiffness')">
+            <NInputNumber
+              :value="spring.neighborStiffness"
+              :disabled="disabled"
+              :min="1"
+              :max="100"
+              :step="1"
+              :aria-label="i18n.t('settings.emphasis.springNeighborStiffness')"
+              @update:value="mergeNumber('driver.spring.neighborStiffness', $event)"
+            />
+          </NFormItem>
+          <NFormItem :label="i18n.t('settings.emphasis.springNeighborDamping')">
+            <NInputNumber
+              :value="spring.neighborDamping"
+              :disabled="disabled"
+              :min="0.1"
+              :max="50"
+              :step="0.5"
+              :aria-label="i18n.t('settings.emphasis.springNeighborDamping')"
+              @update:value="mergeNumber('driver.spring.neighborDamping', $event)"
+            />
+          </NFormItem>
+        </div>
+      </template>
 
       <div class="settings-subheading">{{ i18n.t('settings.emphasis.intensityTitle') }}</div>
 
