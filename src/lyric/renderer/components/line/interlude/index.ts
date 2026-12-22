@@ -154,8 +154,8 @@ export class InterludeElement {
 
   private step(now: number, timeChanged: boolean): boolean {
     if (this.expanded === false) {
+      // Keep `outroFaded` intact while collapsed inside the active window so the row stays collapsed until deactivated or sought.
       this.indicator?.reset()
-      this.outroFaded = false
       return false
     }
 
@@ -250,6 +250,10 @@ export class InterludeElement {
     this.active = active
     this.lyricTime = lyricTime
     this.playing = playing
+
+    if (!active || timeChanged) {
+      this.outroFaded = false
+    }
 
     // Preserve a seek into a collapsed active interlude until the list expands the row in the same frame.
     this.pendingTimeChange = this.expanded === false && active && timeChanged

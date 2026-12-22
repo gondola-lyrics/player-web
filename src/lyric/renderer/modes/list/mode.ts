@@ -443,9 +443,9 @@ export class ListMode implements RenderMode {
         continue
       }
 
-      const activeByLead = leadAnchor === index
-      const activeByPlayback = line.isFocused && (!autoFollow || !line.isInterludeOutroFaded || activeByLead)
-      const expanded = !collapse || activeByLead || activeByPlayback
+      const active = leadAnchor === index || line.isFocused
+      const fadedOut = autoFollow && line.isInterludeOutroFaded
+      const expanded = !collapse || (active && !fadedOut)
       if (line.updateInterlude(expanded)) {
         changed = true
         this.positionsDirty = true

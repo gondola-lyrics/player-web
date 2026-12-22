@@ -143,7 +143,7 @@ export interface InterludeAnimationConfig {
     /**
      * Lead time in milliseconds before the interlude end timestamp when the exit sequence begins.
      *
-     * @default 1800
+     * @default 1300
      */
     lead?: number
 
@@ -290,7 +290,7 @@ export const DEFAULT: InterludeConfigRequired = Object.freeze({
     }),
     exit: Object.freeze({
       enabled: true,
-      lead: 1800,
+      lead: 1300,
       swell: 1000,
       shrink: 500,
       fade: 300,
