@@ -178,7 +178,7 @@ export class LineContentElement {
     this.interactions.contextMenu(this.line, this.index, event)
   }
 
-  private updateText({ unit, effects }: ContentDisplay): ContentChanges {
+  private updateText({ unit, effects }: ContentDisplay, lyricTime?: number, playing?: boolean): ContentChanges {
     if (!this.text) {
       return { layout: false, timeCues: false }
     }
@@ -189,7 +189,7 @@ export class LineContentElement {
       }
 
       if (this.words && !needsWordRebuild(this.words.effects, effects)) {
-        return this.words.updateEmphasis(effects, this.renderedActive === true, this.lyricTime, this.playing)
+        return this.words.updateEmphasis(effects, this.renderedActive === true, lyricTime ?? this.lyricTime, playing ?? this.playing)
       }
 
       this.words?.dispose()
@@ -212,12 +212,12 @@ export class LineContentElement {
   /**
    * Updates annotation rows independently of timed words and reports layout and timeline changes separately.
    */
-  updateConfig(display: ContentDisplay): ContentChanges {
+  updateConfig(display: ContentDisplay, lyricTime?: number, playing?: boolean): ContentChanges {
     if (this.interlude) {
       return this.interlude.updateConfig(display.interlude, display.reducedMotion)
     }
 
-    const textChanges = this.updateText(display)
+    const textChanges = this.updateText(display, lyricTime, playing)
     let layout = textChanges.layout
     const timeCues = textChanges.timeCues
     if (!this.text) {

@@ -127,11 +127,11 @@ export class LineElement implements LineStyleTarget {
   /**
    * Combines layout and timeline changes from the main source and all backgrounds.
    */
-  updateConfig(display: ContentDisplay): ContentChanges {
+  updateConfig(display: ContentDisplay, lyricTime?: number, playing?: boolean): ContentChanges {
     this.background?.updateConfig(display.background)
-    const changes = this.main.updateConfig(display)
+    const changes = this.main.updateConfig(display, lyricTime, playing)
     for (const background of this.backgrounds) {
-      const changed = background.updateConfig(display)
+      const changed = background.updateConfig(display, lyricTime, playing)
       changes.layout ||= changed.layout
       changes.timeCues ||= changed.timeCues
     }

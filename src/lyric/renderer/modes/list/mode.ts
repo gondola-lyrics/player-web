@@ -107,6 +107,12 @@ export class ListMode implements RenderMode {
       } else {
         this.focusedIndexes.delete(index)
       }
+
+      // Wake frame-stepped emphasis cues so background or boundary-driven deactivations run their release fade.
+      const emphasisCues = line.emphasisTimeCues
+      if (emphasisCues.length > 0) {
+        this.timeline.wake(emphasisCues)
+      }
     }
     this.blurDirty = true
     this.backgroundsDirty = true
@@ -277,8 +283,10 @@ export class ListMode implements RenderMode {
       this.rebuildLines()
     } else if (configChanges.has('content') || this.motionDirty) {
       const display = resolveContentDisplay(this.config.current.content, this.reducedMotion?.matches === true, this.modelHasEmphasis)
+      const lyricTime = this.host ? this.host.player.currentTime + this.host.player.currentOffset : undefined
+      const playing = this.host?.player.currentPlaying
       for (const line of this.lines) {
-        const changed = line.updateConfig(display)
+        const changed = line.updateConfig(display, lyricTime, playing)
         this.layoutDirty ||= changed.layout
         timeCuesChanged ||= changed.timeCues
       }

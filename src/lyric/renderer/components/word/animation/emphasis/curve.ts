@@ -33,11 +33,13 @@ export interface EmphasisTarget {
 }
 
 interface CurveTrack {
-  readonly animation: Animation
+  readonly element: HTMLElement
+  animation: Animation
   readonly baseDelay: number
   readonly duration: number
   readonly peakOffset: number
   readonly kind: 'pulse' | 'lift'
+  readonly swellEm?: number
   effectiveDelay: number
 }
 
@@ -146,6 +148,7 @@ export class CurveEmphasisDriver {
       duration: number
       peakOffset: number
       kind: 'pulse' | 'lift'
+      swellEm?: number
       composite: CompositeOperation
     },
   ) {
@@ -157,11 +160,13 @@ export class CurveEmphasisDriver {
     })
     animation.pause()
     this.tracks.push({
+      element,
       animation,
       baseDelay: options.baseDelay,
       duration: options.duration,
       peakOffset: options.peakOffset,
       kind: options.kind,
+      swellEm: options.swellEm,
       effectiveDelay: 0,
     })
   }
@@ -253,14 +258,16 @@ export class CurveEmphasisDriver {
       }
     }
 
-    let createdLift = false
+    let holdsLiftBaseline = false
     if (lift.enabled) {
       const bgScale = background ? lift.backgroundScale : 1
       const swellEm = lift.offset * bgScale
       const holdsBaseline = baseline.from !== baseline.to
       if (swellEm !== 0 || holdsBaseline) {
         const liftDuration = duration * lift.durationScale
-        const frames = buildLiftKeyframes(swellEm, baseline)
+        // Only move the baseline into lift keyframes when it animates; constant offsets stay on `.word`.
+        const liftBaseline = holdsBaseline ? baseline : { from: 0, to: 0 }
+        const frames = buildLiftKeyframes(swellEm, liftBaseline)
         const kind = holdsBaseline ? 'lift' : 'pulse'
 
         for (const [index, char] of chars.entries()) {
@@ -269,10 +276,11 @@ export class CurveEmphasisDriver {
             duration: liftDuration,
             peakOffset: 0.5,
             kind,
+            swellEm,
             composite: 'add',
           })
         }
-        createdLift = true
+        holdsLiftBaseline = holdsBaseline
       }
     }
 
@@ -281,8 +289,8 @@ export class CurveEmphasisDriver {
       return
     }
 
-    // Active lift tracks supply the baseline offset so the underlying translate stays free for composition.
-    if (createdLift && baseline.from !== 0) {
+    // Active baseline-holding lift tracks supply the offset so the underlying translate stays free for composition.
+    if (holdsLiftBaseline && baseline.from !== 0) {
       for (const word of words) {
         word.style.translate = ''
       }
@@ -329,7 +337,11 @@ export class CurveEmphasisDriver {
 
       // Never entered its active window: cancel immediately without flashing.
       if (current <= effectiveDelay) {
-        animation.cancel()
+        if (kind === 'lift' && this.target.baseline.from !== 0) {
+          animation.pause()
+        } else {
+          animation.cancel()
+        }
         continue
       }
 
@@ -355,15 +367,63 @@ export class CurveEmphasisDriver {
         continue
       }
 
-      // Baseline-holding lift always returns smoothly to its rest offset at `t = 0`.
+      // Wind down baseline-holding lift directly from its current pose to rest instead of reversing back through the sin peak.
       if (elapsed <= 0) {
-        animation.cancel()
+        if (this.target.baseline.from !== 0) {
+          animation.pause()
+        } else {
+          animation.cancel()
+        }
         continue
       }
 
-      const speed = Math.max(1, elapsed / releaseDuration)
+      const progress = duration > 0 ? Math.min(1, Math.max(0, elapsed / duration)) : 1
+      const { from, to } = this.target.baseline
+      const currentBasePx = from + (to - from) * smoothstep(progress)
+      const currentSwellEm = Math.sin(progress * Math.PI) * (track.swellEm ?? 0)
+      const hasSwell = Math.abs(currentSwellEm) > 0.0005
+
+      if (Math.abs(currentBasePx - from) <= 0.0005 && !hasSwell) {
+        if (from !== 0) {
+          animation.currentTime = 0
+          animation.pause()
+        } else {
+          animation.cancel()
+        }
+        continue
+      }
+
+      const windDownDuration = Math.min(elapsed, releaseDuration)
+      if (windDownDuration <= 0) {
+        if (from !== 0) {
+          animation.currentTime = 0
+          animation.pause()
+        } else {
+          animation.cancel()
+        }
+        continue
+      }
+
+      animation.onfinish = null
+      animation.cancel()
+
+      const releaseAnimation = track.element.animate(
+        [
+          { transform: formatLiftTransform(currentBasePx, currentSwellEm, true, hasSwell) },
+          { transform: formatLiftTransform(from, 0, true, hasSwell) },
+        ],
+        {
+          duration: windDownDuration,
+          delay: 0,
+          fill: 'both',
+          composite: 'add',
+          easing: 'ease-out',
+        },
+      )
+      track.animation = releaseAnimation
+      track.effectiveDelay = 0
       pending++
-      this.windDownTrack(track, elapsed, -speed, handleFinish)
+      releaseAnimation.onfinish = handleFinish
     }
 
     if (pending === 0) {

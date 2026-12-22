@@ -13,6 +13,8 @@ const REST_ACCELERATION_EPSILON = 1e-1
 
 // Envelope ratio used to estimate finite settling duration for character wave cutoffs.
 const SETTLE_ENVELOPE_THRESHOLD = 0.01
+// Exact solution to `(1 + u) * exp(-u) = 0.01` for critically damped unit-step settling.
+const CRITICAL_SETTLE_FACTOR = 6.64
 
 const finiteOrZero = (value: number): number => {
   return Number.isFinite(value) ? value : 0
@@ -248,10 +250,16 @@ export class NormalizedSpring {
     const omega = this.omega
     const zeta = this.ratio
 
-    if (zeta >= 1) {
-      // Uses the dominant decay constant matching critical/overdamped settling envelopes.
-      const seconds = -Math.log(SETTLE_ENVELOPE_THRESHOLD) / (omega * zeta)
-      return seconds * 1000
+    if (Math.abs(zeta - 1) <= CRITICAL_DAMPING_EPSILON) {
+      return (CRITICAL_SETTLE_FACTOR / omega) * 1000
+    }
+
+    if (zeta > 1) {
+      // Overdamped decay is governed by the slow root `r1 = -omega / (zeta + sqrt(zeta^2 - 1))`.
+      const root = Math.sqrt(zeta * zeta - 1)
+      const slowRate = omega / (zeta + root)
+      const slowWeight = (zeta + root) / (2 * root)
+      return (Math.log(slowWeight / SETTLE_ENVELOPE_THRESHOLD) / slowRate) * 1000
     }
 
     const seconds = Math.max(4 / (omega * Math.sqrt(1 - zeta * zeta)), -Math.log(SETTLE_ENVELOPE_THRESHOLD) / (omega * zeta))
