@@ -134,6 +134,7 @@ export class LineElement implements LineStyleTarget {
       const changed = background.updateConfig(display, lyricTime, playing)
       changes.layout ||= changed.layout
       changes.timeCues ||= changed.timeCues
+      changes.readWords = Boolean(changes.readWords || changed.readWords)
     }
 
     return changes

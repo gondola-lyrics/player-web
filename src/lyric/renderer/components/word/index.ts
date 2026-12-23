@@ -1,18 +1,26 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { EnrichedWord } from '@gondola-lyrics/model/enriched'
 import type { TimeCue } from '@root/lyric/renderer/timeline'
-import type { ActiveEmphasisVariant, EmphasisPadding, EmphasisUnit, MaskWord } from './animation'
+import type { ActiveEmphasisVariant, EmphasisPadding, EmphasisUnit, MaskWord, ResolvedGlowColor } from './animation'
 import type { WordEffects } from './config'
 
 import { buildClassName, buildRootVariableKey } from '@root/lyric/renderer/style/css'
 import { countGraphemes, segmentGraphemes } from '@root/lyric/utils'
 
-import { EmphasisAnimation, FloatAnimation, MaskAnimationHost, computeEmphasisPadding, evaluateEmphasisUnit, groupWordUnits } from './animation'
+import {
+  DEFAULT_WIPE_INLINE_EM,
+  EmphasisAnimation,
+  FloatAnimation,
+  MaskAnimationHost,
+  computeEmphasisPadding,
+  evaluateEmphasisUnit,
+  groupWordUnits,
+  resolveGlowColor,
+} from './animation'
 import { DEFAULT, resolveWordEmphasisConfig } from './config'
 
 const WIPE_PADDING_INLINE = buildRootVariableKey('wipe-padding-inline')
 const WIPE_PADDING_BLOCK = buildRootVariableKey('wipe-padding-block')
-const DEFAULT_WIPE_INLINE_EM = 0.25
 
 const finiteOr = (value: number, fallback: number): number => {
   return Number.isFinite(value) ? value : fallback
@@ -43,6 +51,7 @@ interface EmphasisGroupRecord {
 export interface WordEmphasisUpdateResult {
   readonly layout: boolean
   readonly timeCues: boolean
+  readonly readWords: boolean
 }
 
 /**
@@ -206,8 +215,9 @@ export class TimedWords {
       const replaceFloat = emphasize && emphasisConfig.effects.lift.enabled && emphasisConfig.effects.lift.mode === 'replace'
       const emphasisPadding = activeVariant ? computeEmphasisPadding(emphasisConfig, animatedCharCount, background, activeVariant) : undefined
 
+      // Only wrap emphasized multi-syllable units in a nowrap group so non-emphasized long sequences can wrap naturally.
       let groupContainer: HTMLSpanElement | null = null
-      if (unit.words.length > 1) {
+      if (emphasize && unit.words.length > 1) {
         groupContainer = document.createElement('span')
         groupContainer.className = buildClassName('word-group')
       }
@@ -255,6 +265,7 @@ export class TimedWords {
           emphasisConfig,
           activeVariant,
           baseline,
+          effects.activeColor,
         )
         this.emphasisGroups.push({
           elements: groupElements,
@@ -295,6 +306,19 @@ export class TimedWords {
     }
   }
 
+  private resolveSharedGlowColor(active: boolean): ResolvedGlowColor | undefined {
+    if (!active || this.emphasisGroups.length === 0) {
+      return undefined
+    }
+
+    const { glow } = this.currentEffects.emphasis.effects
+    if (!glow.enabled || glow.radius <= 0 || glow.opacity <= 0) {
+      return undefined
+    }
+
+    return resolveGlowColor(glow.color, this.currentEffects.activeColor, this.emphasisGroups[0]!.elements[0]?.word)
+  }
+
   /**
    * Current word effects configuration snapshot applied to this instance.
    */
@@ -308,8 +332,10 @@ export class TimedWords {
   updateEmphasis(effects: WordEffects, active: boolean, lyricTime: number, playing: boolean): WordEmphasisUpdateResult {
     this.currentEffects = effects
     const emphasisConfig = resolveWordEmphasisConfig(effects.emphasis)
+    const sharedGlowColor = this.resolveSharedGlowColor(active)
     let layout = false
     let timeCues = false
+    let readWords = false
 
     for (const group of this.emphasisGroups) {
       const nextPadding = computeEmphasisPadding(emphasisConfig, group.charCount, this.background, group.variant)
@@ -321,13 +347,16 @@ export class TimedWords {
         layout = true
       }
 
-      if (group.animation.updateConfig(emphasisConfig)) {
+      if (group.animation.updateConfig(emphasisConfig, effects.activeColor)) {
         timeCues = true
+      }
+      if (group.animation.needsRead) {
+        readWords = true
       }
 
       // Resample immediately while active so parameter tweaks (including while paused) appear without waiting for a seek.
       if (active) {
-        group.animation.updateState(true, lyricTime, playing, true)
+        group.animation.updateState(true, lyricTime, playing, true, sharedGlowColor)
       }
     }
 
@@ -335,19 +364,21 @@ export class TimedWords {
       this.rebuildCues()
     }
 
-    return { layout, timeCues }
+    return { layout, timeCues, readWords }
   }
 
   /**
    * Synchronizes word lift, vocal emphasis, and highlight masks with the source's activation and playback state.
    */
   updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+    // Resolve shared glow color once before inline style writes to avoid per-word style recalculations.
+    const sharedGlowColor = this.resolveSharedGlowColor(active)
     this.mask?.updateState(active, lyricTime)
     for (const word of this.words) {
       word.float?.updateState(active, lyricTime, playing, timeChanged)
     }
     for (const group of this.emphasisGroups) {
-      group.animation.updateState(active, lyricTime, playing, timeChanged)
+      group.animation.updateState(active, lyricTime, playing, timeChanged, sharedGlowColor)
     }
   }
 
@@ -362,17 +393,21 @@ export class TimedWords {
   }
 
   /**
-   * Applies highlight geometry collected by `read()`.
+   * Applies highlight geometry and deferred spring width scaling collected by `read()`.
    */
   apply() {
     this.mask?.apply()
+    for (const group of this.emphasisGroups) {
+      group.animation.apply()
+    }
   }
 
   /**
-   * Recomputes highlight geometry after the font or available width changes.
+   * Recomputes highlight and spring emphasis geometry after the font or available width changes.
    */
   measure() {
-    this.mask?.measure()
+    this.read()
+    this.apply()
   }
 
   /**

@@ -57,6 +57,7 @@ export class ListMode implements RenderMode {
   private styleInitialized = false
   private interactionDirty = true
   private layoutDirty = true
+  private wordsReadDirty = false
   private positionsDirty = true
   private positionDelay = 0
   private expandingBackgrounds: number[] = []
@@ -215,6 +216,7 @@ export class ListMode implements RenderMode {
     this.blurDirty = true
     this.timeBlurDirty = false
     this.layoutDirty = true
+    this.wordsReadDirty = false
   }
 
   private syncFonts() {
@@ -288,6 +290,7 @@ export class ListMode implements RenderMode {
       for (const line of this.lines) {
         const changed = line.updateConfig(display, lyricTime, playing)
         this.layoutDirty ||= changed.layout
+        this.wordsReadDirty ||= changed.readWords === true
         timeCuesChanged ||= changed.timeCues
       }
       this.motionDirty = false
@@ -548,9 +551,22 @@ export class ListMode implements RenderMode {
       }
 
       this.layoutDirty = this.viewportHeight === 0
+      this.wordsReadDirty = false
       this.positionsDirty = true
-    } else if (gapChanged) {
-      this.positionsDirty = true
+    } else {
+      if (this.wordsReadDirty) {
+        for (const line of this.lines) {
+          line.readWords()
+        }
+        for (const line of this.lines) {
+          line.applyWords()
+        }
+        this.wordsReadDirty = false
+      }
+
+      if (gapChanged) {
+        this.positionsDirty = true
+      }
     }
 
     const anchorChanged = configChanges.has('scroll.anchor') || configChanges.has('scroll.follow')
@@ -618,6 +634,7 @@ export class ListMode implements RenderMode {
     this.styleInitialized = false
     this.interactionDirty = true
     this.layoutDirty = true
+    this.wordsReadDirty = false
     this.positionsDirty = true
     this.positionDelay = 0
     this.expandingBackgrounds = []

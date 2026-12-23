@@ -9,19 +9,19 @@ import { NormalizedSpring } from '@root/lyric/utils'
 
 import { buildGlowShadow, resolveGlowColor } from './color'
 import { computeEmphasisIntensity } from './intensity'
+import { MAX_SPRING_WIDTH_FACTOR, MIN_SPRING_PERIOD_MS, MIN_SPRING_WIDTH_FACTOR, clamp, clamp01, round } from './utils'
 
 // Caps wall-clock frame delta so tab backgrounding cannot jump past the emphasis envelope.
 const MAX_FRAME_DT_MS = 100
 const DEFAULT_FRAME_DT_MS = 16
-const MIN_PERIOD_MS = 100
+// Reference duration in milliseconds matching the 1-second unit scale used in the stagger cap formula.
+const STAGGER_DURATION_SCALE_MS = 1000
 // Thresholds below sub-pixel and sub-8-bit-alpha precision avoid redundant inline style writes.
 const ALPHA_EPSILON = 0.002
 const OFFSET_EPSILON = 0.0005
 const SCALE_EPSILON = 0.0005
 // Average proportional Latin glyph advance in `em` used to keep spread calibrated across narrow and wide words.
 const NOMINAL_CHAR_WIDTH_EM = 0.58
-const MIN_WIDTH_FACTOR = 0.5
-const MAX_WIDTH_FACTOR = 1.5
 
 interface CharOutput {
   scale: number
@@ -34,27 +34,22 @@ interface CharOutput {
 
 interface SpringCharState {
   readonly arrive: NormalizedSpring
-  readonly neighbor: NormalizedSpring
   readonly decay: NormalizedSpring
+  readonly neighbor?: NormalizedSpring
+  readonly liftArrive?: NormalizedSpring
+  readonly liftDecay?: NormalizedSpring
   readonly arriveAt: number
   readonly decayAt: number
+  readonly liftArriveAt: number
+  readonly liftDecayAt: number
   arrived: boolean
   decayed: boolean
+  neighborArrived: boolean
+  liftArrived: boolean
+  liftDecayed: boolean
   output: CharOutput
   lastTransform: string
   lastShadow: string
-}
-
-const clamp = (value: number, min: number, max: number): number => {
-  return Math.min(max, Math.max(min, value))
-}
-
-const clamp01 = (value: number): number => {
-  return clamp(value, 0, 1)
-}
-
-const round = (value: number): number => {
-  return Math.round(value * 1000) / 1000
 }
 
 const neutralOutput = (basePx: number): CharOutput => {
@@ -111,6 +106,10 @@ export class SpringEmphasisDriver {
   private readonly glowIntensity: number
   private readonly period: number
   private readonly lead: number
+  private readonly entryLead: number
+  private readonly swellPeak: number
+  private readonly hasBaseline: boolean
+  private readonly hasSeparateLift: boolean
   private readonly envelopeEnd: number
   private readonly cutoff: number
   private readonly center: number
@@ -121,6 +120,7 @@ export class SpringEmphasisDriver {
 
   private resolvedGlowColor?: ResolvedGlowColor
   private widthFactor = 1
+  private widthDirty = false
   private active = false
   private entered = false
   private fading = false
@@ -135,44 +135,64 @@ export class SpringEmphasisDriver {
     private readonly config: Readonly<WordEmphasisConfigRequired>,
     initialWidthFactor = 1,
   ) {
-    const { range, block, chars, words, isLastWord, variant } = target
+    const { range, block, chars, words, background, isLastWord, variant, baseline } = target
     const spring = config.driver.spring
+    const { lift } = config.effects
     const rawDuration = getTimeRangeDuration(range) ?? 0
     const intensity = computeEmphasisIntensity(rawDuration, config.intensity, config.lastWord, isLastWord)
 
-    this.widthFactor = clamp(Number.isFinite(initialWidthFactor) ? initialWidthFactor : 1, MIN_WIDTH_FACTOR, MAX_WIDTH_FACTOR)
+    this.widthFactor = clamp(Number.isFinite(initialWidthFactor) ? initialWidthFactor : 1, MIN_SPRING_WIDTH_FACTOR, MAX_SPRING_WIDTH_FACTOR)
     this.startTime = range.start
     this.duration = intensity.duration
     this.mainIntensity = intensity.main
     this.glowIntensity = intensity.glow
-    this.period = Math.min(spring.maxPeriod, Math.max(MIN_PERIOD_MS, this.duration))
-    this.lead = config.effects.lift.enabled ? config.effects.lift.lead : 0
+    this.period = Math.min(spring.maxPeriod, Math.max(MIN_SPRING_PERIOD_MS, this.duration))
+    this.lead = lift.enabled ? lift.lead : 0
     this.isFull = variant === 'full'
+    this.hasBaseline = baseline.from !== baseline.to
+    this.swellPeak = lift.enabled ? lift.offset * (background ? lift.backgroundScale : 1) : 0
+    // Only allocate separate lift springs when `lift.lead` offsets swell timing ahead of full-mode scale/spread/glow.
+    this.hasSeparateLift = this.isFull && this.lead > 0 && this.swellPeak !== 0
+    this.entryLead = !this.isFull || this.hasSeparateLift || this.hasBaseline ? this.lead : 0
     this.center = (chars.length - 1) / 2
 
     const count = chars.length
     const baseCap = this.isFull ? spring.staggerCap : spring.ideographicStaggerCap
-    const cap = count > 0 ? Math.min(baseCap, (baseCap * (this.duration / 1000)) / count) : 0
+    const cap = count > 0 ? Math.min(baseCap, (baseCap * (this.duration / STAGGER_DURATION_SCALE_MS)) / count) : 0
     const holdStep = count > 0 ? (this.duration * spring.holdRatio) / count : 0
-    const neighborPeriod = Math.min(spring.maxPeriod, Math.max(MIN_PERIOD_MS, this.duration * config.effects.lift.durationScale))
+    const neighborPeriod = Math.min(spring.maxPeriod, Math.max(MIN_SPRING_PERIOD_MS, this.duration * lift.durationScale))
 
     this.envelope = NormalizedSpring.fromPeriod(this.period, spring.dampingRatio, 0)
     this.chars = chars.map((_, index) => {
-      const arriveAt = index * cap - this.lead
-      const decayAt = index * cap + holdStep
-      const neighbor = this.isFull
-        ? NormalizedSpring.fromPeriod(neighborPeriod, spring.dampingRatio, 0)
-        : NormalizedSpring.fromCoefficients(spring.neighborStiffness, spring.neighborDamping, 0)
+      const baseTime = index * cap
+      const arriveAt = this.isFull ? baseTime : baseTime - this.lead
+      const decayAt = arriveAt + holdStep
+      const liftArriveAt = baseTime - this.lead
+      const liftDecayAt = liftArriveAt + holdStep
+      const neighbor = this.hasBaseline
+        ? this.isFull
+          ? NormalizedSpring.fromPeriod(neighborPeriod, spring.dampingRatio, 0)
+          : NormalizedSpring.fromCoefficients(spring.neighborStiffness, spring.neighborDamping, 0)
+        : undefined
+      const liftArrive = this.hasSeparateLift ? NormalizedSpring.fromPeriod(this.period, spring.dampingRatio, 0) : undefined
+      const liftDecay = this.hasSeparateLift ? NormalizedSpring.fromPeriod(this.period, spring.dampingRatio, 0) : undefined
 
       return {
         arrive: NormalizedSpring.fromPeriod(this.period, spring.dampingRatio, 0),
-        neighbor,
         decay: NormalizedSpring.fromPeriod(this.period, spring.dampingRatio, 0),
+        neighbor,
+        liftArrive,
+        liftDecay,
         arriveAt,
         decayAt,
+        liftArriveAt,
+        liftDecayAt,
         arrived: false,
         decayed: false,
-        output: neutralOutput(target.baseline.from),
+        neighborArrived: false,
+        liftArrived: false,
+        liftDecayed: false,
+        output: neutralOutput(baseline.from),
         lastTransform: '',
         lastShadow: '',
       }
@@ -181,13 +201,21 @@ export class SpringEmphasisDriver {
 
     const lastChar = this.chars[this.chars.length - 1]
     this.envelopeEnd = lastChar ? Math.max(0, lastChar.decayAt) : 0
+    const lastEventTime = lastChar
+      ? Math.max(0, lastChar.decayAt, this.hasSeparateLift ? lastChar.liftDecayAt : 0, this.hasBaseline ? lastChar.liftArriveAt : 0)
+      : 0
     // Add the slowest trailing spring's settling time so frame updates hibernate only after all motion completes.
     const settleMargin = lastChar
-      ? Math.max(this.envelope.settlingDurationMs(), lastChar.decay.settlingDurationMs(), lastChar.neighbor.settlingDurationMs())
+      ? Math.max(
+          this.isFull ? this.envelope.settlingDurationMs() : 0,
+          lastChar.decay.settlingDurationMs(),
+          lastChar.neighbor?.settlingDurationMs() ?? 0,
+          lastChar.liftDecay?.settlingDurationMs() ?? 0,
+        )
       : 0
-    this.cutoff = this.envelopeEnd + settleMargin
+    this.cutoff = lastEventTime + settleMargin
 
-    const cueStart = Math.max(0, range.start - this.lead)
+    const cueStart = Math.max(0, range.start - this.entryLead)
     const rawEnd = range.end ?? range.start
     const cueEnd = Math.max(rawEnd, block?.end ?? rawEnd)
     this.cue = {
@@ -270,14 +298,20 @@ export class SpringEmphasisDriver {
 
   private resetSprings(value = 0, preserveOutputs = false) {
     this.envelope.jumpToTarget(0)
+    const settled = value > 0
     for (const state of this.chars) {
       state.arrive.jumpToTarget(value)
-      state.neighbor.jumpToTarget(value)
       state.decay.jumpToTarget(value)
-      state.arrived = value > 0
-      state.decayed = value > 0
+      state.neighbor?.jumpToTarget(value)
+      state.liftArrive?.jumpToTarget(value)
+      state.liftDecay?.jumpToTarget(value)
+      state.arrived = settled
+      state.decayed = settled
+      state.neighborArrived = settled
+      state.liftArrived = settled
+      state.liftDecayed = settled
       if (!preserveOutputs) {
-        state.output = neutralOutput(value > 0 ? this.target.baseline.to : this.target.baseline.from)
+        state.output = neutralOutput(settled && this.hasBaseline ? this.target.baseline.to : this.target.baseline.from)
       }
     }
     if (!preserveOutputs) {
@@ -303,7 +337,13 @@ export class SpringEmphasisDriver {
     }
 
     for (const state of this.chars) {
-      if (!state.arrive.isSettled || !state.neighbor.isSettled || !state.decay.isSettled) {
+      if (
+        !state.arrive.isSettled ||
+        !state.decay.isSettled ||
+        (state.neighbor && !state.neighbor.isSettled) ||
+        (state.liftArrive && !state.liftArrive.isSettled) ||
+        (state.liftDecay && !state.liftDecay.isSettled)
+      ) {
         return false
       }
     }
@@ -322,17 +362,15 @@ export class SpringEmphasisDriver {
     }
 
     if (!this.resolvedGlowColor) {
-      this.resolvedGlowColor = resolveGlowColor(glow.color, this.target.words[0])
+      this.resolvedGlowColor = resolveGlowColor(glow.color, this.target.activeColor, this.target.words[0])
     }
 
     return this.resolvedGlowColor
   }
 
   private computeOutputs() {
-    const { scale, spread, glow, lift } = this.config.effects
-    const { baseline, background } = this.target
-    const bgScale = background ? lift.backgroundScale : 1
-    const swellPeak = lift.enabled ? lift.offset * bgScale : 0
+    const { scale, spread, glow } = this.config.effects
+    const { baseline } = this.target
     const glowActive = this.isFull && glow.enabled && this.glowIntensity > 0 && glow.radius > 0 && glow.opacity > 0
     const maxGlowAlpha = glowActive ? glow.opacity * this.glowIntensity : 0
 
@@ -342,16 +380,17 @@ export class SpringEmphasisDriver {
       const state = this.chars[index]!
       const arrive = state.arrive.position
       const decay = state.decay.position
-      const neighbor = state.neighbor.position
       // Multiplying `(1 - decay)` by `arrive` produces a smooth asymmetric swell that rises on arrival and relaxes on decay.
       const charEnvelope = Math.max(0, (1 - decay) * arrive)
+      const liftEnvelope =
+        state.liftArrive && state.liftDecay ? Math.max(0, (1 - state.liftDecay.position) * state.liftArrive.position) : charEnvelope
 
       const charScale = this.isFull && scale.enabled ? 1 + scale.amount * this.mainIntensity * charEnvelope : 1
       const offsetX =
         this.isFull && spread.enabled ? (index - this.center) * spread.horizontal * this.mainIntensity * this.widthFactor * charEnvelope : 0
       const offsetY = this.isFull && spread.enabled ? spread.vertical * this.mainIntensity * charEnvelope : 0
-      const swellEm = swellPeak * charEnvelope
-      const basePx = baseline.from + (baseline.to - baseline.from) * neighbor
+      const swellEm = this.swellPeak * liftEnvelope
+      const basePx = state.neighbor ? baseline.from + (baseline.to - baseline.from) * state.neighbor.position : baseline.from
       const glowAlpha = glowActive && glow.scope === 'char' ? maxGlowAlpha * clamp01(charEnvelope) : 0
 
       state.output = {
@@ -425,11 +464,22 @@ export class SpringEmphasisDriver {
       if (relative >= state.arriveAt && !state.arrived) {
         state.arrived = true
         state.arrive.setTarget(1)
-        state.neighbor.setTarget(1)
       }
       if (relative >= state.decayAt && !state.decayed) {
         state.decayed = true
         state.decay.setTarget(1)
+      }
+      if (state.neighbor && relative >= state.liftArriveAt && !state.neighborArrived) {
+        state.neighborArrived = true
+        state.neighbor.setTarget(1)
+      }
+      if (state.liftArrive && relative >= state.liftArriveAt && !state.liftArrived) {
+        state.liftArrived = true
+        state.liftArrive.setTarget(1)
+      }
+      if (state.liftDecay && relative >= state.liftDecayAt && !state.liftDecayed) {
+        state.liftDecayed = true
+        state.liftDecay.setTarget(1)
       }
     }
   }
@@ -438,8 +488,10 @@ export class SpringEmphasisDriver {
     this.envelope.step(dtMs, allowSettle)
     for (const state of this.chars) {
       state.arrive.step(dtMs, allowSettle)
-      state.neighbor.step(dtMs, allowSettle)
       state.decay.step(dtMs, allowSettle)
+      state.neighbor?.step(dtMs, allowSettle)
+      state.liftArrive?.step(dtMs, allowSettle)
+      state.liftDecay?.step(dtMs, allowSettle)
     }
   }
 
@@ -449,7 +501,7 @@ export class SpringEmphasisDriver {
    * Seeks and paused scrubbing land directly on the exact physical pose and velocity without frame simulation.
    */
   private sampleAnalytically(relativeMs: number) {
-    if (relativeMs < -this.lead) {
+    if (relativeMs < -this.entryLead) {
       this.resetToIdle()
       return
     }
@@ -473,22 +525,29 @@ export class SpringEmphasisDriver {
     this.clearRestingBaseline()
     this.resetSprings(0)
 
-    const events: number[] = [-this.lead, relativeMs]
+    const minTime = -this.entryLead
+    const events: number[] = [minTime, relativeMs]
     if (this.isFull) {
-      if (0 > -this.lead && 0 < relativeMs) {
+      if (0 > minTime && 0 < relativeMs) {
         events.push(0)
       }
-      if (this.envelopeEnd > -this.lead && this.envelopeEnd < relativeMs) {
+      if (this.envelopeEnd > minTime && this.envelopeEnd < relativeMs) {
         events.push(this.envelopeEnd)
       }
     }
 
     for (const state of this.chars) {
-      if (state.arriveAt > -this.lead && state.arriveAt < relativeMs) {
+      if (state.arriveAt > minTime && state.arriveAt < relativeMs) {
         events.push(state.arriveAt)
       }
-      if (state.decayAt > -this.lead && state.decayAt < relativeMs) {
+      if (state.decayAt > minTime && state.decayAt < relativeMs) {
         events.push(state.decayAt)
+      }
+      if ((state.neighbor || state.liftArrive) && state.liftArriveAt > minTime && state.liftArriveAt < relativeMs) {
+        events.push(state.liftArriveAt)
+      }
+      if (state.liftDecay && state.liftDecayAt > minTime && state.liftDecayAt < relativeMs) {
+        events.push(state.liftDecayAt)
       }
     }
 
@@ -600,7 +659,7 @@ export class SpringEmphasisDriver {
     }
 
     const relative = lyricTime - this.startTime
-    if (relative < -this.lead) {
+    if (relative < -this.entryLead) {
       if (this.entered) {
         this.resetToIdle()
       }
@@ -683,15 +742,37 @@ export class SpringEmphasisDriver {
 
     const averageWidth = totalWidth / this.target.chars.length
     if (averageWidth > 0) {
-      this.widthFactor = clamp(averageWidth / fontSize / NOMINAL_CHAR_WIDTH_EM, MIN_WIDTH_FACTOR, MAX_WIDTH_FACTOR)
+      const nextFactor = clamp(averageWidth / fontSize / NOMINAL_CHAR_WIDTH_EM, MIN_SPRING_WIDTH_FACTOR, MAX_SPRING_WIDTH_FACTOR)
+      if (nextFactor !== this.widthFactor) {
+        this.widthFactor = nextFactor
+        this.widthDirty = true
+      }
+    }
+  }
+
+  /**
+   * Reapplies inline transforms when batched `read()` updated glyph width scaling while active.
+   */
+  apply() {
+    if (!this.widthDirty) {
+      return
+    }
+
+    this.widthDirty = false
+    if (this.entered && !this.fading) {
+      this.computeOutputs()
+      this.writeVisuals()
     }
   }
 
   /**
    * Synchronizes spring emphasis state with line activation, pause, and seek events.
    */
-  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false, sharedGlowColor?: ResolvedGlowColor) {
     this.active = active
+    if (sharedGlowColor) {
+      this.resolvedGlowColor = sharedGlowColor
+    }
 
     if (!active) {
       if (!this.entered && !this.fading) {
@@ -719,7 +800,7 @@ export class SpringEmphasisDriver {
 
     if (!playing) {
       this.lastFrameNow = undefined
-      if (relative >= -this.lead && (!this.entered || lyricTime !== this.lastLyricTime)) {
+      if (relative >= -this.entryLead && (!this.entered || lyricTime !== this.lastLyricTime)) {
         this.sampleAnalytically(relative)
         this.lastLyricTime = lyricTime
       }

@@ -1,14 +1,16 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
+import type { ResolvedGlowColor } from './color'
 import type { ActiveEmphasisVariant } from './trigger'
 
 import { getTimeRangeDuration } from '@gondola-lyrics/model/common'
 
 import { buildGlowShadow, resolveGlowColor } from './color'
 import { computeEmphasisIntensity } from './intensity'
+import { round } from './utils'
 
 const LIFT_SAMPLES = 16
-const REST_TRANSFORM = 'scale3d(1, 1, 1) translate3d(0em, 0em, 0px)'
+const REST_TRANSFORM = 'translate3d(0em, 0em, 0px) scale3d(1, 1, 1)'
 
 /**
  * Vertical float offsets in CSS pixels handed off to emphasis when `lift.mode` is `'replace'`.
@@ -30,6 +32,7 @@ export interface EmphasisTarget {
   readonly isLastWord: boolean
   readonly variant: ActiveEmphasisVariant
   readonly baseline: EmphasisFloatBaseline
+  readonly activeColor: string
 }
 
 interface CurveTrack {
@@ -41,10 +44,6 @@ interface CurveTrack {
   readonly kind: 'pulse' | 'lift'
   readonly swellEm?: number
   effectiveDelay: number
-}
-
-const round = (value: number): number => {
-  return Math.round(value * 1000) / 1000
 }
 
 const smoothstep = (x: number): number => {
@@ -171,10 +170,10 @@ export class CurveEmphasisDriver {
     })
   }
 
-  private createAnimations() {
+  private createAnimations(sharedGlowColor?: ResolvedGlowColor) {
     this.clearAnimations(false)
 
-    const { words, chars, range, background, isLastWord, variant, baseline } = this.target
+    const { words, chars, range, background, isLastWord, variant, baseline, activeColor } = this.target
     if (words.length === 0 || chars.length === 0) {
       return
     }
@@ -205,7 +204,7 @@ export class CurveEmphasisDriver {
         }
 
         const offsetX = spread.enabled ? round((index - center) * spread.horizontal * intensity.main) : 0
-        const peakTransform = `scale3d(${peakScale}, ${peakScale}, 1) translate3d(${offsetX}em, ${offsetY}em, 0px)`
+        const peakTransform = `translate3d(${offsetX}em, ${offsetY}em, 0px) scale3d(${peakScale}, ${peakScale}, 1)`
         this.addTrack(
           char,
           [
@@ -227,7 +226,7 @@ export class CurveEmphasisDriver {
     if (isFull && glow.enabled && intensity.glow > 0 && glow.radius > 0 && glow.opacity > 0) {
       const radius = glow.radius * intensity.glow
       const alpha = glow.opacity * intensity.glow
-      const resolvedColor = resolveGlowColor(glow.color, words[0]!)
+      const resolvedColor = sharedGlowColor ?? resolveGlowColor(glow.color, activeColor, words[0]!)
       const glowFrames: Keyframe[] = [
         { offset: 0, textShadow: buildGlowShadow(radius, resolvedColor, 0), easing: curve.riseEasing },
         { offset: curve.peakOffset, textShadow: buildGlowShadow(radius, resolvedColor, alpha), easing: curve.fallEasing },
@@ -434,7 +433,7 @@ export class CurveEmphasisDriver {
   /**
    * Synchronizes WAAPI emphasis tracks with line activation, playback clock, pause, and seek events.
    */
-  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false, sharedGlowColor?: ResolvedGlowColor) {
     if (!active) {
       if (this.tracks.length === 0) {
         return
@@ -458,7 +457,7 @@ export class CurveEmphasisDriver {
     const timeline = this.target.words[0]!.ownerDocument.timeline
     const needsCreate = this.tracks.length === 0 || this.releasing || this.tracks[0]!.animation.timeline !== timeline
     if (needsCreate) {
-      this.createAnimations()
+      this.createAnimations(sharedGlowColor)
       if (this.tracks.length === 0) {
         return
       }

@@ -40,6 +40,7 @@ export interface ContentDisplay {
 export interface ContentChanges {
   layout: boolean
   timeCues: boolean
+  readWords?: boolean
 }
 
 const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
@@ -62,6 +63,7 @@ export const resolveContentDisplay = (content: ContentConfigRequired, reducedMot
       mask: content.word.mask.enabled,
       float: content.word.float,
       emphasis: content.word.emphasis,
+      activeColor: content.style.states.active.color,
       reducedMotion,
       hasModelEmphasis,
     },
@@ -220,8 +222,9 @@ export class LineContentElement {
     const textChanges = this.updateText(display, lyricTime, playing)
     let layout = textChanges.layout
     const timeCues = textChanges.timeCues
+    const readWords = textChanges.readWords
     if (!this.text) {
-      return { layout, timeCues }
+      return { layout, timeCues, readWords }
     }
 
     for (const kind of ['roman', 'translate'] as const) {
@@ -258,7 +261,7 @@ export class LineContentElement {
       }
     }
 
-    return { layout, timeCues }
+    return { layout, timeCues, readWords }
   }
 
   /**

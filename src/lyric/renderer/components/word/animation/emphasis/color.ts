@@ -1,20 +1,20 @@
+import { clamp01, round } from './utils'
+
 const RGB_FUNCTION_RE = /^rgba?\(\s*([^)]+)\s*\)$/i
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const FALLBACK_GLOW_COLOR = '#ffffff'
 
 export type ResolvedGlowColor =
   | { readonly kind: 'rgba'; readonly r: number; readonly g: number; readonly b: number; readonly a: number }
   | { readonly kind: 'css'; readonly value: string }
 
-const clamp01 = (value: number): number => {
-  return Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))
-}
-
-const round = (value: number): number => {
-  return Math.round(value * 1000) / 1000
-}
-
 const roundPercent = (value: number): number => {
   return Math.round(value * 1000) / 10
+}
+
+const isCurrentColorKeyword = (value: string): boolean => {
+  const trimmed = value.trim()
+  return trimmed.length === 0 || trimmed.toLowerCase() === 'currentcolor'
 }
 
 const parseChannel = (token: string): number | null => {
@@ -100,17 +100,21 @@ const parseRgbColor = (value: string): ResolvedGlowColor | null => {
 }
 
 /**
- * Resolves a configured glow color against the target element so `'currentColor'` becomes a concrete RGB value.
+ * Resolves a configured glow color so `'currentColor'` becomes a concrete RGB value without forcing redundant style reads.
  *
  * Chromium degrades `color-mix(in srgb, currentColor ..., transparent)` inside `text-shadow` to discrete 50% steps in WAAPI.
  * Concrete `rgba()` values interpolate smoothly across every frame.
  */
-export const resolveGlowColor = (color: string, element?: HTMLElement): ResolvedGlowColor => {
-  const trimmed = color.trim()
-  let effective = trimmed
-  if (!effective || effective.toLowerCase() === 'currentcolor') {
-    const computed = element?.ownerDocument?.defaultView?.getComputedStyle(element).color?.trim()
-    effective = computed || '#ffffff'
+export const resolveGlowColor = (color: string, activeColor?: string, element?: HTMLElement): ResolvedGlowColor => {
+  let effective = color.trim()
+  if (isCurrentColorKeyword(effective)) {
+    const configuredActive = activeColor?.trim() ?? ''
+    if (!isCurrentColorKeyword(configuredActive)) {
+      effective = configuredActive
+    } else {
+      const computed = element?.ownerDocument?.defaultView?.getComputedStyle(element).color?.trim()
+      effective = computed || FALLBACK_GLOW_COLOR
+    }
   }
 
   return parseRgbColor(effective) ?? parseHexColor(effective) ?? { kind: 'css', value: effective }

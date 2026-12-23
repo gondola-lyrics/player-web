@@ -1,5 +1,7 @@
 import type { DeepRequired } from '@root/utils'
 
+import { MIN_SPRING_PERIOD_MS, clamp } from './animation/emphasis/utils'
+
 interface WordEffectConfig {
   /**
    * Applies this effect to timed segments in word display mode.
@@ -493,6 +495,7 @@ export interface WordEffects {
   readonly mask: boolean
   readonly float: Readonly<WordConfigRequired['float']>
   readonly emphasis: Readonly<WordEmphasisConfigRequired>
+  readonly activeColor: string
   readonly reducedMotion: boolean
   readonly hasModelEmphasis: boolean
 }
@@ -591,12 +594,23 @@ export const DEFAULT: WordConfigRequired = deepFreeze({
   emphasis: DEFAULT_EMPHASIS,
 })
 
+const EMPHASIS_LIMITS = {
+  minChars: 1,
+  peakOffsetMin: 0.05,
+  peakOffsetMax: 0.95,
+  staggerRatioMin: 0,
+  staggerRatioMax: 2,
+  dampingRatioMin: 0.1,
+  dampingRatioMax: 2,
+  holdRatioMin: 0.1,
+  neighborStiffnessMin: 1,
+  neighborDampingMin: 0.1,
+  referenceDurationMin: 1,
+  durationScaleMin: 0.1,
+} as const
+
 const finite = (value: number, fallback: number): number => {
   return Number.isFinite(value) ? value : fallback
-}
-
-const clamp = (value: number, min: number, max: number): number => {
-  return Math.min(max, Math.max(min, value))
 }
 
 const nonEmptyString = (value: string, fallback: string): string => {
@@ -608,7 +622,7 @@ const nonEmptyString = (value: string, fallback: string): string => {
  * Clamps and normalizes an emphasis configuration snapshot so invalid numeric or string inputs cannot break animation math.
  */
 export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigRequired>): WordEmphasisConfigRequired => {
-  const minChars = Math.max(1, Math.floor(finite(config.trigger.minChars, DEFAULT_EMPHASIS.trigger.minChars)))
+  const minChars = Math.max(EMPHASIS_LIMITS.minChars, Math.floor(finite(config.trigger.minChars, DEFAULT_EMPHASIS.trigger.minChars)))
   const maxChars = Math.max(minChars, Math.floor(finite(config.trigger.maxChars, DEFAULT_EMPHASIS.trigger.maxChars)))
   const min = clamp(finite(config.intensity.min, DEFAULT_EMPHASIS.intensity.min), 0, 1)
   const max = clamp(finite(config.intensity.max, DEFAULT_EMPHASIS.intensity.max), min, 1)
@@ -626,26 +640,47 @@ export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigReq
     driver: {
       mode: config.driver.mode === 'spring' ? 'spring' : 'curve',
       curve: {
-        peakOffset: clamp(finite(config.driver.curve.peakOffset, DEFAULT_EMPHASIS.driver.curve.peakOffset), 0.05, 0.95),
-        staggerRatio: clamp(finite(config.driver.curve.staggerRatio, DEFAULT_EMPHASIS.driver.curve.staggerRatio), 0, 2),
+        peakOffset: clamp(
+          finite(config.driver.curve.peakOffset, DEFAULT_EMPHASIS.driver.curve.peakOffset),
+          EMPHASIS_LIMITS.peakOffsetMin,
+          EMPHASIS_LIMITS.peakOffsetMax,
+        ),
+        staggerRatio: clamp(
+          finite(config.driver.curve.staggerRatio, DEFAULT_EMPHASIS.driver.curve.staggerRatio),
+          EMPHASIS_LIMITS.staggerRatioMin,
+          EMPHASIS_LIMITS.staggerRatioMax,
+        ),
         riseEasing: nonEmptyString(config.driver.curve.riseEasing, DEFAULT_EMPHASIS.driver.curve.riseEasing),
         fallEasing: nonEmptyString(config.driver.curve.fallEasing, DEFAULT_EMPHASIS.driver.curve.fallEasing),
       },
       spring: {
-        maxPeriod: Math.max(100, finite(config.driver.spring.maxPeriod, DEFAULT_EMPHASIS.driver.spring.maxPeriod)),
-        dampingRatio: clamp(finite(config.driver.spring.dampingRatio, DEFAULT_EMPHASIS.driver.spring.dampingRatio), 0.1, 2),
+        maxPeriod: Math.max(MIN_SPRING_PERIOD_MS, finite(config.driver.spring.maxPeriod, DEFAULT_EMPHASIS.driver.spring.maxPeriod)),
+        dampingRatio: clamp(
+          finite(config.driver.spring.dampingRatio, DEFAULT_EMPHASIS.driver.spring.dampingRatio),
+          EMPHASIS_LIMITS.dampingRatioMin,
+          EMPHASIS_LIMITS.dampingRatioMax,
+        ),
         staggerCap: Math.max(0, finite(config.driver.spring.staggerCap, DEFAULT_EMPHASIS.driver.spring.staggerCap)),
         ideographicStaggerCap: Math.max(0, finite(config.driver.spring.ideographicStaggerCap, DEFAULT_EMPHASIS.driver.spring.ideographicStaggerCap)),
-        holdRatio: Math.max(0.1, finite(config.driver.spring.holdRatio, DEFAULT_EMPHASIS.driver.spring.holdRatio)),
-        neighborStiffness: Math.max(1, finite(config.driver.spring.neighborStiffness, DEFAULT_EMPHASIS.driver.spring.neighborStiffness)),
-        neighborDamping: Math.max(0.1, finite(config.driver.spring.neighborDamping, DEFAULT_EMPHASIS.driver.spring.neighborDamping)),
+        holdRatio: Math.max(EMPHASIS_LIMITS.holdRatioMin, finite(config.driver.spring.holdRatio, DEFAULT_EMPHASIS.driver.spring.holdRatio)),
+        neighborStiffness: Math.max(
+          EMPHASIS_LIMITS.neighborStiffnessMin,
+          finite(config.driver.spring.neighborStiffness, DEFAULT_EMPHASIS.driver.spring.neighborStiffness),
+        ),
+        neighborDamping: Math.max(
+          EMPHASIS_LIMITS.neighborDampingMin,
+          finite(config.driver.spring.neighborDamping, DEFAULT_EMPHASIS.driver.spring.neighborDamping),
+        ),
       },
     },
     intensity: {
       mode: config.intensity.mode === 'linear' || config.intensity.mode === 'fixed' ? config.intensity.mode : 'power',
       minDuration: Math.max(0, finite(config.intensity.minDuration, DEFAULT_EMPHASIS.intensity.minDuration)),
-      scaleReference: Math.max(1, finite(config.intensity.scaleReference, DEFAULT_EMPHASIS.intensity.scaleReference)),
-      glowReference: Math.max(1, finite(config.intensity.glowReference, DEFAULT_EMPHASIS.intensity.glowReference)),
+      scaleReference: Math.max(
+        EMPHASIS_LIMITS.referenceDurationMin,
+        finite(config.intensity.scaleReference, DEFAULT_EMPHASIS.intensity.scaleReference),
+      ),
+      glowReference: Math.max(EMPHASIS_LIMITS.referenceDurationMin, finite(config.intensity.glowReference, DEFAULT_EMPHASIS.intensity.glowReference)),
       min,
       max,
     },
@@ -653,7 +688,7 @@ export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigReq
       enabled: Boolean(config.lastWord.enabled),
       intensityScale: Math.max(0, finite(config.lastWord.intensityScale, DEFAULT_EMPHASIS.lastWord.intensityScale)),
       glowScale: Math.max(0, finite(config.lastWord.glowScale, DEFAULT_EMPHASIS.lastWord.glowScale)),
-      durationScale: Math.max(0.1, finite(config.lastWord.durationScale, DEFAULT_EMPHASIS.lastWord.durationScale)),
+      durationScale: Math.max(EMPHASIS_LIMITS.durationScaleMin, finite(config.lastWord.durationScale, DEFAULT_EMPHASIS.lastWord.durationScale)),
     },
     effects: {
       scale: {
@@ -679,7 +714,10 @@ export const resolveWordEmphasisConfig = (config: Readonly<WordEmphasisConfigReq
         offset: finite(config.effects.lift.offset, DEFAULT_EMPHASIS.effects.lift.offset),
         backgroundScale: Math.max(0, finite(config.effects.lift.backgroundScale, DEFAULT_EMPHASIS.effects.lift.backgroundScale)),
         lead: Math.max(0, finite(config.effects.lift.lead, DEFAULT_EMPHASIS.effects.lift.lead)),
-        durationScale: Math.max(0.1, finite(config.effects.lift.durationScale, DEFAULT_EMPHASIS.effects.lift.durationScale)),
+        durationScale: Math.max(
+          EMPHASIS_LIMITS.durationScaleMin,
+          finite(config.effects.lift.durationScale, DEFAULT_EMPHASIS.effects.lift.durationScale),
+        ),
       },
     },
     release: {
@@ -740,7 +778,13 @@ export const needsWordRebuild = (previous: WordEffects, next: WordEffects): bool
 
   const prevEmp = previous.emphasis
   const nextEmp = next.emphasis
-  if (Boolean(prevEmp.enabled) !== Boolean(nextEmp.enabled) || !isEqualValue(prevEmp.trigger, nextEmp.trigger)) {
+  const prevEnabled = Boolean(prevEmp.enabled)
+  const nextEnabled = Boolean(nextEmp.enabled)
+  if (!prevEnabled && !nextEnabled) {
+    return false
+  }
+
+  if (prevEnabled !== nextEnabled || !isEqualValue(prevEmp.trigger, nextEmp.trigger)) {
     return true
   }
 

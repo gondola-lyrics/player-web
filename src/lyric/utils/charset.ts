@@ -8,9 +8,6 @@ const IDEOGRAPHIC_RANGES: readonly (readonly [number, number])[] = [
   [0x4e00, 0x9fff], // CJK Unified Ideographs
 ]
 
-const HANGUL_START = 0xac00
-const HANGUL_END = 0xd7af
-
 let graphemeSegmenter: GraphemeSegmenter | null | undefined
 
 const getGraphemeSegmenter = (): GraphemeSegmenter | null => {
@@ -85,28 +82,6 @@ export const hasIdeographic = (text: string): boolean => {
   for (const char of text) {
     const codePoint = char.codePointAt(0)
     if (codePoint !== undefined && isIdeographicCodePoint(codePoint)) {
-      return true
-    }
-  }
-
-  return false
-}
-
-/**
- * Returns true when text contains CJK ideographs, Japanese kana, or Hangul syllables.
- */
-export const hasCjkOrHangul = (text: string): boolean => {
-  for (const char of text) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint === undefined) {
-      continue
-    }
-
-    if (codePoint >= HANGUL_START && codePoint <= HANGUL_END) {
-      return true
-    }
-
-    if (isIdeographicCodePoint(codePoint)) {
       return true
     }
   }

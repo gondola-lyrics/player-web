@@ -1,5 +1,7 @@
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
 
+import { clamp, clamp01 } from './utils'
+
 // Normalized AMLL power-curve weights (0.6 / 1.2 for main, 0.5 / 0.8 for glow) so output spans [0, 1].
 const POWER_MAIN_WEIGHT = 0.5
 const POWER_GLOW_WEIGHT = 0.625
@@ -17,14 +19,6 @@ export interface EmphasisIntensity {
    * Normalized glow intensity in `[0, 1]` applied to glow radius and opacity.
    */
   readonly glow: number
-}
-
-const clamp = (value: number, min: number, max: number): number => {
-  return Math.min(max, Math.max(min, value))
-}
-
-const clamp01 = (value: number): number => {
-  return clamp(value, 0, 1)
 }
 
 const powerCurve = (duration: number, reference: number, weight: number): number => {

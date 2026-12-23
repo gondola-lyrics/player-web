@@ -1,6 +1,7 @@
 import type { TimeRange } from '@gondola-lyrics/model/common'
 import type { WordEmphasisConfigRequired } from '@root/lyric/renderer/components/word/config'
 import type { TimeCue } from '@root/lyric/renderer/timeline'
+import type { ResolvedGlowColor } from './color'
 import type { EmphasisFloatBaseline, EmphasisTarget } from './curve'
 import type { ActiveEmphasisVariant } from './trigger'
 
@@ -8,19 +9,24 @@ import { resolveWordEmphasisConfig } from '@root/lyric/renderer/components/word/
 
 import { CurveEmphasisDriver } from './curve'
 import { SpringEmphasisDriver } from './spring'
+import { DEFAULT_WIPE_INLINE_EM, MAX_SPRING_WIDTH_FACTOR, round } from './utils'
 
+export type { ResolvedGlowColor } from './color'
 export type { ActiveEmphasisVariant, EmphasisUnit, EmphasisVariant } from './trigger'
+export { resolveGlowColor } from './color'
 export { evaluateEmphasisUnit, groupWordUnits, hasModelEmphasis } from './trigger'
+export { DEFAULT_WIPE_INLINE_EM } from './utils'
 
-const DEFAULT_INLINE_PADDING_EM = 0.25
 const GLOW_HALO_MULTIPLIER = 1.6
-const MAX_SPREAD_CHARS = 10
+const MIN_SPREAD_CHAR_CAP = 10
+const CENTERED_ORIGIN_RE = /^(?:center(?:\s+center)?|50%(?:\s+50%)?)$/i
 
 interface EmphasisDriver {
   readonly cue?: TimeCue
   readonly measuredWidthFactor?: number
   read?: () => void
-  updateState: (active: boolean, lyricTime: number, playing: boolean, timeChanged?: boolean) => void
+  apply?: () => void
+  updateState: (active: boolean, lyricTime: number, playing: boolean, timeChanged?: boolean, sharedGlowColor?: ResolvedGlowColor) => void
   dispose: () => void
 }
 
@@ -33,10 +39,6 @@ export interface EmphasisPadding {
    * Vertical safety padding in `em` required on `.wipe` to prevent clipping scale, lift, and glow.
    */
   readonly blockEm: number
-}
-
-const round = (value: number): number => {
-  return Math.round(value * 1000) / 1000
 }
 
 const isSameRange = (a: TimeRange | undefined, b: TimeRange | undefined): boolean => {
@@ -62,21 +64,25 @@ export const computeEmphasisPadding = (
 
   if (variant === 'wave') {
     return {
-      inlineEm: DEFAULT_INLINE_PADDING_EM,
+      inlineEm: DEFAULT_WIPE_INLINE_EM,
       blockEm: round(Math.max(0, liftExtra)),
     }
   }
 
   const maxIntensity = config.intensity.max
   const scaleExtra = scale.enabled ? Math.max(0, scale.amount * maxIntensity) : 0
-  const halfSpan = Math.max(0, Math.min(charCount, MAX_SPREAD_CHARS) - 1) / 2
-  const spreadInline = spread.enabled ? Math.abs(spread.horizontal) * maxIntensity * halfSpan : 0
+  // Centered scaling overflows equally to both sides; off-center origins can overflow the full amount on one side.
+  const scaleOriginFactor = CENTERED_ORIGIN_RE.test(scale.origin.trim()) ? 0.5 : 1
+  const spreadCharCap = Math.max(MIN_SPREAD_CHAR_CAP, config.trigger.maxChars)
+  const halfSpan = Math.max(0, Math.min(charCount, spreadCharCap) - 1) / 2
+  const widthFactorHeadroom = config.driver.mode === 'spring' ? MAX_SPRING_WIDTH_FACTOR : 1
+  const spreadInline = spread.enabled ? Math.abs(spread.horizontal) * maxIntensity * halfSpan * widthFactorHeadroom : 0
   const spreadBlock = spread.enabled ? Math.abs(spread.vertical) * maxIntensity : 0
   const glowExtra = glow.enabled && glow.opacity > 0 ? glow.radius * GLOW_HALO_MULTIPLIER : 0
 
   return {
-    inlineEm: round(Math.max(DEFAULT_INLINE_PADDING_EM, glowExtra + spreadInline + scaleExtra * 0.5)),
-    blockEm: round(Math.max(0, glowExtra + liftExtra + spreadBlock + scaleExtra * 0.5)),
+    inlineEm: round(Math.max(DEFAULT_WIPE_INLINE_EM, glowExtra + spreadInline + scaleExtra * scaleOriginFactor)),
+    blockEm: round(Math.max(0, glowExtra + liftExtra + spreadBlock + scaleExtra * scaleOriginFactor)),
   }
 }
 
@@ -84,10 +90,11 @@ export const computeEmphasisPadding = (
  * Coordinates customizable vocal emphasis animations for a timed word or grouped syllable unit.
  */
 export class EmphasisAnimation {
-  private readonly target: EmphasisTarget
+  private target: EmphasisTarget
   private driver: EmphasisDriver
   private proxyCue?: TimeCue
   private widthFactor = 1
+  private hasMeasuredWidth = false
 
   constructor(
     words: readonly HTMLElement[],
@@ -99,6 +106,7 @@ export class EmphasisAnimation {
     rawConfig: Readonly<WordEmphasisConfigRequired>,
     variant: ActiveEmphasisVariant = 'full',
     baseline: EmphasisFloatBaseline = { from: 0, to: 0 },
+    activeColor = 'currentColor',
   ) {
     this.target = {
       words,
@@ -109,6 +117,7 @@ export class EmphasisAnimation {
       isLastWord,
       variant,
       baseline,
+      activeColor,
     }
 
     const config = resolveWordEmphasisConfig(rawConfig)
@@ -159,16 +168,27 @@ export class EmphasisAnimation {
   }
 
   /**
+   * Whether the active driver requires a batched `read()` pass to measure glyph width scaling.
+   */
+  get needsRead(): boolean {
+    return this.driver.read !== undefined && !this.hasMeasuredWidth
+  }
+
+  /**
    * Replaces the underlying motion driver in place with updated parameters without rebuilding word DOM nodes.
    *
    * Returns true when timeline cue registration or boundaries changed and `RenderTimeline` must be refreshed.
    */
-  updateConfig(rawConfig: Readonly<WordEmphasisConfigRequired>): boolean {
+  updateConfig(rawConfig: Readonly<WordEmphasisConfigRequired>, activeColor = this.target.activeColor): boolean {
     if (this.driver.measuredWidthFactor !== undefined) {
       this.widthFactor = this.driver.measuredWidthFactor
     }
 
     this.driver.dispose()
+    if (activeColor !== this.target.activeColor) {
+      this.target = { ...this.target, activeColor }
+    }
+
     const config = resolveWordEmphasisConfig(rawConfig)
     this.driver = this.createDriver(config)
     return this.syncProxyCue()
@@ -178,17 +198,29 @@ export class EmphasisAnimation {
    * Reads layout metrics during the renderer's batched read pass when required by the active driver.
    */
   read() {
-    this.driver.read?.()
+    if (!this.driver.read) {
+      return
+    }
+
+    this.driver.read()
+    this.hasMeasuredWidth = true
     if (this.driver.measuredWidthFactor !== undefined) {
       this.widthFactor = this.driver.measuredWidthFactor
     }
   }
 
   /**
+   * Writes style updates deferred from a batched `read()` pass.
+   */
+  apply() {
+    this.driver.apply?.()
+  }
+
+  /**
    * Synchronizes emphasis playback, pause, seek, and deactivation wind-down with the line's active state.
    */
-  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false) {
-    this.driver.updateState(active, lyricTime, playing, timeChanged)
+  updateState(active: boolean, lyricTime: number, playing: boolean, timeChanged = false, sharedGlowColor?: ResolvedGlowColor) {
+    this.driver.updateState(active, lyricTime, playing, timeChanged, sharedGlowColor)
   }
 
   /**
