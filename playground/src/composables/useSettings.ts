@@ -204,6 +204,7 @@ export const useSettings = (player: ReturnType<typeof usePlayer>) => {
     coreConfig,
     rendererConfig,
     listConfig,
+    listDefaults,
     /**
      * Becomes false after a settings write fails.
      */

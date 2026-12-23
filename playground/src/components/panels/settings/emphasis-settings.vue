@@ -63,6 +63,10 @@ const emphasis = computed(() => {
   return props.settings.listConfig.value.content.word.emphasis
 })
 
+const defaultEmphasis = computed(() => {
+  return props.settings.listDefaults.content.word.emphasis
+})
+
 const trigger = computed(() => {
   return emphasis.value.trigger
 })
@@ -158,9 +162,9 @@ const mergeString = (path: StringPath, value: string) => {
   emphasisConfig.value.merge(path, value)
 }
 
-const normalizeString = (path: StringPath, current: string, fallback: string) => {
+const normalizeString = (path: StringPath, current: string) => {
   if (!current.trim()) {
-    emphasisConfig.value.merge(path, fallback)
+    emphasisConfig.value.reset(path)
   }
 }
 
@@ -328,20 +332,20 @@ const updateLiftMode = (value: unknown) => {
           <NInput
             :value="curve.riseEasing"
             :disabled="disabled"
-            placeholder="cubic-bezier(0.2, 0.4, 0.58, 1)"
+            :placeholder="defaultEmphasis.driver.curve.riseEasing"
             :aria-label="i18n.t('settings.emphasis.riseEasing')"
             @update:value="mergeString('driver.curve.riseEasing', $event)"
-            @blur="normalizeString('driver.curve.riseEasing', curve.riseEasing, 'cubic-bezier(0.2, 0.4, 0.58, 1)')"
+            @blur="normalizeString('driver.curve.riseEasing', curve.riseEasing)"
           />
         </NFormItem>
         <NFormItem :label="i18n.t('settings.emphasis.fallEasing')">
           <NInput
             :value="curve.fallEasing"
             :disabled="disabled"
-            placeholder="cubic-bezier(0.3, 0, 0.58, 1)"
+            :placeholder="defaultEmphasis.driver.curve.fallEasing"
             :aria-label="i18n.t('settings.emphasis.fallEasing')"
             @update:value="mergeString('driver.curve.fallEasing', $event)"
-            @blur="normalizeString('driver.curve.fallEasing', curve.fallEasing, 'cubic-bezier(0.3, 0, 0.58, 1)')"
+            @blur="normalizeString('driver.curve.fallEasing', curve.fallEasing)"
           />
         </NFormItem>
       </template>
@@ -584,10 +588,10 @@ const updateLiftMode = (value: unknown) => {
           <NInput
             :value="effects.scale.origin"
             :disabled="disabled"
-            placeholder="center"
+            :placeholder="defaultEmphasis.effects.scale.origin"
             :aria-label="i18n.t('settings.emphasis.scaleOrigin')"
             @update:value="mergeString('effects.scale.origin', $event)"
-            @blur="normalizeString('effects.scale.origin', effects.scale.origin, 'center')"
+            @blur="normalizeString('effects.scale.origin', effects.scale.origin)"
           />
         </NFormItem>
       </div>
@@ -652,10 +656,10 @@ const updateLiftMode = (value: unknown) => {
             <NInput
               :value="effects.glow.color"
               :disabled="disabled"
-              placeholder="currentColor"
+              :placeholder="defaultEmphasis.effects.glow.color"
               :aria-label="i18n.t('settings.emphasis.glowColor')"
               @update:value="mergeString('effects.glow.color', $event)"
-              @blur="normalizeString('effects.glow.color', effects.glow.color, 'currentColor')"
+              @blur="normalizeString('effects.glow.color', effects.glow.color)"
             />
           </NFormItem>
         </div>
