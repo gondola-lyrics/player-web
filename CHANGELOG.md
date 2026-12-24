@@ -1,3 +1,54 @@
+## v0.3.0 (2026-12-24)
+
+### Breaking Changes
+
+- **lyric-renderer:** pass a mode instance such as ListMode to LyricRenderer and manage mode config and line events on the mode instance ([d044518](https://github.com/gondola-lyrics/player-web/commit/d044518bce7051ac162212315d4f9c37b0a47dfe))
+- **lyric:** public exports no longer keep old aliases; callers must update class and type imports ([115332e](https://github.com/gondola-lyrics/player-web/commit/115332ee55ac4dfbae2e07b0579bf7ea1769c2d3))
+
+### Features
+
+- **lyric-renderer:** add spring emphasis driver ([16c55a8](https://github.com/gondola-lyrics/player-web/commit/16c55a8a4524b4d19a6fc2f24b0421b02504a305))
+- **lyric-renderer:** add emphasis trigger rules and syllable grouping ([e1e3cd3](https://github.com/gondola-lyrics/player-web/commit/e1e3cd31234154211692c95a01bc6b9b8308f73b))
+- **lyric-renderer:** add customizable curve word emphasis effects ([13bab67](https://github.com/gondola-lyrics/player-web/commit/13bab67a06c9ede36842983cc5bd2615bf58c329))
+- **lyric-renderer:** add emphasis groundwork and rework wipe padding ([9038299](https://github.com/gondola-lyrics/player-web/commit/90382994dc08e5847c27a9073c606885c7d9a592))
+- **lyric-renderer:** add animated interlude dot indicator ([5ab1d95](https://github.com/gondola-lyrics/player-web/commit/5ab1d956a88a2976e248d246276739f5ddbaeac3))
+- **lyric-renderer:** add lead scroll and transition gating ([2e2e548](https://github.com/gondola-lyrics/player-web/commit/2e2e54881ba2d73504f9e6c315656f23fbfd1140))
+- **lyric-renderer:** add spring retarget and short-line compression ([fcb9b73](https://github.com/gondola-lyrics/player-web/commit/fcb9b7365e48fbb873694755c413833393caaa8d))
+- **lyric-renderer:** add viewport cascade origin ([4060838](https://github.com/gondola-lyrics/player-web/commit/406083865e0441b9fc652952a3ea9df29e86927d))
+- **lyric-renderer:** add adaptive spring scroll motion ([b94030c](https://github.com/gondola-lyrics/player-web/commit/b94030cfa595f0c3477420d43efcf8ae4c692d5a))
+- **lyric-renderer:** add spring scroll driver ([714aa09](https://github.com/gondola-lyrics/player-web/commit/714aa093414534fa161c7f570245cd9ff9296768))
+- **lyric-renderer:** add pluggable render mode protocol ([d044518](https://github.com/gondola-lyrics/player-web/commit/d044518bce7051ac162212315d4f9c37b0a47dfe))
+- **lyric-renderer:** add staggered list scrolling ([ad2e3a3](https://github.com/gondola-lyrics/player-web/commit/ad2e3a3c893548b35ec2489e651dfaca3da0cc1b))
+- **lyric-renderer:** add configurable container edge fade ([9a04dc5](https://github.com/gondola-lyrics/player-web/commit/9a04dc52338c1996dc5c6862b0b0675c58b902ef))
+- **lyric-renderer:** add duet layout ([ac15c42](https://github.com/gondola-lyrics/player-web/commit/ac15c42c5cbbbafc9220be5ddbbe706477cc89a5))
+
+### Fixes
+
+- **lyric-renderer:** align emphasis drivers padding and glow color resolution ([a3cb9dd](https://github.com/gondola-lyrics/player-web/commit/a3cb9ddd43dd5dd285e9bad190b2e09f33bef12d))
+- **lyric-renderer:** correct emphasis release and settling timing ([8087026](https://github.com/gondola-lyrics/player-web/commit/80870261f3f119834a75becc0fbcf528f29ce483))
+- **lyric-renderer:** align interlude exit timing and early collapse ([e939b7e](https://github.com/gondola-lyrics/player-web/commit/e939b7e8ff80ee2c925aea59db926a4d7b445e9f))
+- **lyric-renderer:** fix background expand transition ([380d36a](https://github.com/gondola-lyrics/player-web/commit/380d36ab54ab83106799d726b4239b863465d805))
+- **lyric-renderer:** use rgba glow colors for smooth waapi interpolation ([5f5b58b](https://github.com/gondola-lyrics/player-web/commit/5f5b58b9afdf9dcfa7a42e3d724f89ddb3e978c4))
+- **lyric-renderer:** preserve interlude animation across seek and pause ([eca96c5](https://github.com/gondola-lyrics/player-web/commit/eca96c5440e63c9219cac124596ef067a143482c))
+- **lyric-renderer:** sync background expand delay with row spacing ([d2f513a](https://github.com/gondola-lyrics/player-web/commit/d2f513aeff6781308e3b375bc5b363979f1b8087))
+- **lyric-renderer:** restore transitions for annotation and plain text lines ([f74630c](https://github.com/gondola-lyrics/player-web/commit/f74630c9853635d10bc85dd5d78cf222176c3f9f))
+- **lyric-renderer:** reduce spring scroll jitter and batch mode updates ([7867a00](https://github.com/gondola-lyrics/player-web/commit/7867a007d831de9d7ae5dc83c1758fdb239b8b5b))
+- **lyric-renderer:** stop old transitions when scroll animation is disabled ([ecbc538](https://github.com/gondola-lyrics/player-web/commit/ecbc538731680bcb71e7c97e7659e943b16151d2))
+
+### Performance
+
+- **lyric-renderer:** support in-place emphasis config hot reload ([411f824](https://github.com/gondola-lyrics/player-web/commit/411f824fa18d81a63c23068852bf69a0e9a42a5f))
+- **lyric-renderer:** centralize non-inherited row style updates ([a6e4f47](https://github.com/gondola-lyrics/player-web/commit/a6e4f479b1083f237f8d46b20a684aa79aebb4ed))
+- **lyric-renderer:** mount word highlight masks only on active rows ([85e12e3](https://github.com/gondola-lyrics/player-web/commit/85e12e3ed127f85ccdcc3203f63eddc5b4160d41))
+- **lyric-renderer:** remove permanent compositing hints from text elements ([39b6f56](https://github.com/gondola-lyrics/player-web/commit/39b6f56306ebcfce2753b334e8c780eaa94b968d))
+- **lyric-renderer:** batch mask reads and incrementalize list updates ([ea5b356](https://github.com/gondola-lyrics/player-web/commit/ea5b3561d3cf491dde70c62cc43773b466758bb6))
+
+### Refactoring
+
+- **lyric-renderer:** rename and document spring solver constants ([aa141b7](https://github.com/gondola-lyrics/player-web/commit/aa141b7b599acbed72280cfd81fe1260dfe948e8))
+- **lyric-renderer:** extract list scroll subsystem from layout ([9abc4d0](https://github.com/gondola-lyrics/player-web/commit/9abc4d0dc80620ac7e613e25ab56169c729c7d17))
+- **lyric:** flatten module layout and simplify public names ([115332e](https://github.com/gondola-lyrics/player-web/commit/115332ee55ac4dfbae2e07b0579bf7ea1769c2d3))
+
 ## v0.2.0 (2026-12-08)
 
 ### Features
