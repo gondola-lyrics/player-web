@@ -109,6 +109,7 @@ export class SpringEmphasisDriver {
   private readonly entryLead: number
   private readonly swellPeak: number
   private readonly hasBaseline: boolean
+  private readonly hasTransform: boolean
   private readonly hasSeparateLift: boolean
   private readonly envelopeEnd: number
   private readonly cutoff: number
@@ -129,6 +130,7 @@ export class SpringEmphasisDriver {
   private lastFrameNow?: number
   private lastLyricTime = NaN
   private appliedOrigin = false
+  private compositingEnabled = false
 
   constructor(
     private readonly target: EmphasisTarget,
@@ -137,7 +139,7 @@ export class SpringEmphasisDriver {
   ) {
     const { range, block, chars, words, background, isLastWord, variant, baseline } = target
     const spring = config.driver.spring
-    const { lift } = config.effects
+    const { scale, spread, lift } = config.effects
     const rawDuration = getTimeRangeDuration(range) ?? 0
     const intensity = computeEmphasisIntensity(rawDuration, config.intensity, config.lastWord, isLastWord)
 
@@ -151,6 +153,10 @@ export class SpringEmphasisDriver {
     this.isFull = variant === 'full'
     this.hasBaseline = baseline.from !== baseline.to
     this.swellPeak = lift.enabled ? lift.offset * (background ? lift.backgroundScale : 1) : 0
+    const hasScale = this.isFull && scale.enabled && scale.amount !== 0 && this.mainIntensity > 0
+    const hasSpread =
+      this.isFull && spread.enabled && this.mainIntensity > 0 && (spread.vertical !== 0 || (spread.horizontal !== 0 && chars.length > 1))
+    this.hasTransform = this.duration > 0 && chars.length > 0 && (hasScale || hasSpread || this.swellPeak !== 0 || this.hasBaseline)
     // Only allocate separate lift springs when `lift.lead` offsets swell timing ahead of full-mode scale/spread/glow.
     this.hasSeparateLift = this.isFull && this.lead > 0 && this.swellPeak !== 0
     this.entryLead = !this.isFull || this.hasSeparateLift || this.hasBaseline ? this.lead : 0
@@ -273,6 +279,20 @@ export class SpringEmphasisDriver {
     this.appliedOrigin = false
   }
 
+  // Hint compositor layer promotion while spring transforms animate so subpixel glyph motion does not snap to integer pixels.
+  private setCompositing(enabled: boolean) {
+    const next = enabled && this.hasTransform
+    if (this.compositingEnabled === next) {
+      return
+    }
+
+    this.compositingEnabled = next
+    const value = next ? 'transform' : ''
+    for (const char of this.target.chars) {
+      char.style.willChange = value
+    }
+  }
+
   private clearVisuals() {
     for (let index = 0; index < this.chars.length; index++) {
       const state = this.chars[index]!
@@ -328,6 +348,7 @@ export class SpringEmphasisDriver {
     this.resetSprings(0)
     this.clearVisuals()
     this.clearOrigins()
+    this.setCompositing(false)
     this.applyRestingBaseline()
   }
 
@@ -511,6 +532,7 @@ export class SpringEmphasisDriver {
       this.fading = false
       this.fadeRemain = 0
       this.applyOrigins()
+      this.setCompositing(this.hasBaseline)
       this.clearRestingBaseline()
       this.resetSprings(1)
       this.computeOutputs()
@@ -522,6 +544,7 @@ export class SpringEmphasisDriver {
     this.fading = false
     this.fadeRemain = 0
     this.applyOrigins()
+    this.setCompositing(true)
     this.clearRestingBaseline()
     this.resetSprings(0)
 
@@ -602,6 +625,7 @@ export class SpringEmphasisDriver {
     this.fading = true
     this.fadeRemain = releaseDuration
     this.lastFrameNow = undefined
+    this.setCompositing(true)
     // Freeze the current visual outputs and clear springs so fade-out smoothly interpolates back to resting baseline.
     this.resetSprings(0, true)
   }
@@ -694,6 +718,7 @@ export class SpringEmphasisDriver {
 
       this.entered = true
       this.applyOrigins()
+      this.setCompositing(true)
       this.clearRestingBaseline()
       this.resetSprings(0)
     }
@@ -821,6 +846,7 @@ export class SpringEmphasisDriver {
     this.lastFrameNow = undefined
     this.clearVisuals()
     this.clearOrigins()
+    this.setCompositing(false)
     for (const word of this.target.words) {
       word.style.translate = ''
     }
