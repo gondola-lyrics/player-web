@@ -732,6 +732,11 @@ export class ListMode implements RenderMode {
       reset: changes.lyric || changes.seek || changes.time || returningFromBrowse || !wasFollowing,
     })
     this.browsing = this.scroll.isBrowsing
+    if (this.browsing !== wasBrowsing) {
+      for (const line of this.lines) {
+        line.updateBrowsing(this.browsing)
+      }
+    }
 
     this.updateAlignment()
 

@@ -24,6 +24,17 @@ export interface LineInteractions {
   contextMenu: LineInteractionHandler
 }
 
+interface ContentStateHidden {
+  readonly main: boolean
+  readonly roman: boolean
+  readonly translate: boolean
+}
+
+export interface ContentHiddenStates {
+  readonly normal: ContentStateHidden
+  readonly played: ContentStateHidden
+}
+
 export interface ContentDisplay {
   /**
    * Preferred display unit, with whole-line text as the fallback for sources without word data.
@@ -35,12 +46,35 @@ export interface ContentDisplay {
   interlude: InterludeConfigRequired
   reducedMotion: boolean
   effects: WordEffects
+  hidden: ContentHiddenStates
 }
 
 export interface ContentChanges {
   layout: boolean
   timeCues: boolean
   readWords?: boolean
+}
+
+const isZeroOpacity = (opacity: number | undefined): boolean => {
+  return typeof opacity === 'number' && Number.isFinite(opacity) && opacity <= 0
+}
+
+const resolveAnnotationOpacity = (
+  annotation: AnnotationConfig,
+  kind: 'roman' | 'translate',
+  state: 'normal' | 'played',
+  fallback: number,
+): number => {
+  return annotation[kind]?.style?.states?.[state]?.opacity ?? annotation.style?.states?.[state]?.opacity ?? fallback
+}
+
+const resolveStateHidden = (content: ContentConfigRequired, state: 'normal' | 'played'): ContentStateHidden => {
+  const mainOpacity = content.style.states[state].opacity
+  return {
+    main: isZeroOpacity(mainOpacity),
+    roman: isZeroOpacity(resolveAnnotationOpacity(content.annotation, 'roman', state, mainOpacity)),
+    translate: isZeroOpacity(resolveAnnotationOpacity(content.annotation, 'translate', state, mainOpacity)),
+  }
 }
 
 const resolveSort = (sort: readonly ContentSlot[]): ContentSlot[] => {
@@ -67,6 +101,10 @@ export const resolveContentDisplay = (content: ContentConfigRequired, reducedMot
       reducedMotion,
       hasModelEmphasis,
     },
+    hidden: {
+      normal: resolveStateHidden(content, 'normal'),
+      played: resolveStateHidden(content, 'played'),
+    },
   }
 }
 
@@ -83,6 +121,10 @@ export class LineContentElement {
   private playing = false
   private renderedActive?: boolean
   private renderedPlayed?: boolean
+  private browsing = false
+  private normalHidden = false
+  private playedHidden = false
+  private hidden = false
 
   constructor(
     document: Document,
@@ -149,6 +191,8 @@ export class LineContentElement {
       this.renderedPlayed = played
     }
 
+    this.syncHidden()
+
     // Update word effects after active attributes settle so mask opacity variables and computed text color reflect the active state.
     this.words?.updateState(active, this.lyricTime, this.playing, timeChanged)
     this.interlude?.updateState(active, this.lyricTime, this.playing, timeChanged)
@@ -158,8 +202,26 @@ export class LineContentElement {
     }
   }
 
+  private isStateHidden(hidden: ContentStateHidden): boolean {
+    return hidden.main && (!this.annotations.has('roman') || hidden.roman) && (!this.annotations.has('translate') || hidden.translate)
+  }
+
+  private syncHidden() {
+    if (this.interlude) {
+      return
+    }
+
+    const hidden = !this.renderedActive && (this.renderedPlayed && !this.browsing ? this.playedHidden : this.normalHidden)
+    if (hidden === this.hidden) {
+      return
+    }
+
+    this.hidden = hidden
+    this.element.inert = hidden
+  }
+
   private handleClick = (event: MouseEvent) => {
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || this.hidden) {
       return
     }
 
@@ -177,6 +239,10 @@ export class LineContentElement {
   }
 
   private handleContextMenu = (event: MouseEvent) => {
+    if (this.hidden) {
+      return
+    }
+
     this.interactions.contextMenu(this.line, this.index, event)
   }
 
@@ -246,6 +312,10 @@ export class LineContentElement {
       const changed = row.update(content)
       layout ||= changed
     }
+
+    this.normalHidden = this.isStateHidden(display.hidden.normal)
+    this.playedHidden = this.isStateHidden(display.hidden.played)
+    this.syncHidden()
 
     let index = 0
     for (const slot of display.sort) {
@@ -318,6 +388,18 @@ export class LineContentElement {
    */
   get isActive(): boolean {
     return this.renderedActive === true
+  }
+
+  /**
+   * Synchronizes manual browsing state so played sources mirror the normal style's visibility.
+   */
+  updateBrowsing(browsing: boolean) {
+    if (browsing === this.browsing) {
+      return
+    }
+
+    this.browsing = browsing
+    this.syncHidden()
   }
 
   /**

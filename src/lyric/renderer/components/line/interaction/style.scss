@@ -26,13 +26,13 @@
 }
 
 .#{build-class-name('root')}[line-interactive] {
-  .#{build-class-name('normal')},
+  .#{build-class-name('normal')}:not([inert]),
   .#{build-class-name('interlude')} {
     cursor: pointer;
   }
 
   &[line-interaction-background] {
-    .#{build-class-name('normal')},
+    .#{build-class-name('normal')}:not([inert]),
     .#{build-class-name('interlude')} {
       &::before {
         background-color: build-line-variable('line-interaction-background-color', currentColor);

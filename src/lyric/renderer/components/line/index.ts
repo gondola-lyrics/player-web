@@ -162,6 +162,16 @@ export class LineElement implements LineStyleTarget {
   }
 
   /**
+   * Synchronizes manual browsing visibility when played rows fall back to the normal style.
+   */
+  updateBrowsing(browsing: boolean) {
+    this.main.updateBrowsing(browsing)
+    for (const background of this.backgrounds) {
+      background.updateBrowsing(browsing)
+    }
+  }
+
+  /**
    * Resolves visibility after all sources have synchronized their highlights.
    */
   updateBackground(showAll: boolean, immediate: boolean): boolean {
