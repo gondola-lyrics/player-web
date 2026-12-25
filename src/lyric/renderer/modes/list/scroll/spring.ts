@@ -9,6 +9,9 @@ const CRITICAL_DAMPING_EPSILON = 1e-6
 // Absorbs accumulated floating-point drift across frame deltas when checking batch completion.
 const BATCH_DEADLINE_EPSILON = 1e-12
 
+// Absorbs floating-point drift from layout recomputation when a row's effective viewport target did not move.
+const TARGET_EPSILON = 1e-6
+
 // Thresholds in px, px/s, and px/s^2 for snapping exponentially decaying springs to rest and stopping the frame loop.
 const REST_POSITION_EPSILON = 0.05
 const REST_VELOCITY_EPSILON = 0.5
@@ -40,6 +43,10 @@ const resolveDampingRatio = (dampingRatio: number): number => {
 
 const finiteOrZero = (value: number): number => {
   return Number.isFinite(value) ? value : 0
+}
+
+const isSameTarget = (a: number, b: number): boolean => {
+  return Math.abs(a - b) <= TARGET_EPSILON
 }
 
 /**
@@ -452,6 +459,20 @@ export class SpringChannel {
     }
   }
 
+  private hasSameSpringTarget(target: number): boolean {
+    if (this.pending) {
+      return !this.pending.immediate && isSameTarget(this.pending.target, target)
+    }
+
+    return isSameTarget(this.spring.target, target)
+  }
+
+  private syncSettledParameters(responseMs?: number, dampingRatio?: number) {
+    if (!this.pending && this.deadline === undefined && this.spring.isSettled && (responseMs !== undefined || dampingRatio !== undefined)) {
+      this.spring.retarget(this.spring.target, responseMs, dampingRatio)
+    }
+  }
+
   get position(): number {
     return this.spring.position
   }
@@ -483,19 +504,17 @@ export class SpringChannel {
       return
     }
 
+    // Preserve active or queued spring motion heading to the same target so unrelated layout refreshes do not stall or halt it.
+    if (this.hasSameSpringTarget(target)) {
+      this.syncSettledParameters(responseMs, dampingRatio)
+      return
+    }
+
     const delaySeconds = Number.isFinite(delayMs) && delayMs > 0 ? delayMs / 1000 : 0
     if (delaySeconds <= 0) {
       this.pending = undefined
       this.clearBatch()
       this.spring.retarget(target, responseMs, dampingRatio)
-      return
-    }
-
-    // Already at rest on this exact target with no queued change: avoid waking the frame loop needlessly.
-    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
-      if (responseMs !== undefined && dampingRatio !== undefined) {
-        this.spring.setParameters(responseMs, dampingRatio)
-      }
       return
     }
 
@@ -518,25 +537,16 @@ export class SpringChannel {
       return
     }
 
+    if (this.hasSameSpringTarget(target)) {
+      this.syncSettledParameters(responseMs, dampingRatio)
+      return
+    }
+
     const delaySeconds = Number.isFinite(delayMs) && delayMs > 0 ? delayMs / 1000 : 0
     const durationSeconds = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 1000 : 0
     if (delaySeconds <= 0) {
       this.pending = undefined
-      if (this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
-        if (responseMs !== undefined && dampingRatio !== undefined) {
-          this.spring.setParameters(responseMs, dampingRatio)
-        }
-        return
-      }
-
       this.beginBatch(target, durationSeconds, responseMs, dampingRatio)
-      return
-    }
-
-    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
-      if (responseMs !== undefined && dampingRatio !== undefined) {
-        this.spring.setParameters(responseMs, dampingRatio)
-      }
       return
     }
 
@@ -566,7 +576,10 @@ export class SpringChannel {
       return
     }
 
-    if (!this.pending && this.deadline === undefined && this.spring.isSettled && this.spring.position === target) {
+    if (!this.pending && this.deadline === undefined && this.spring.isSettled && isSameTarget(this.spring.position, target)) {
+      return
+    }
+    if (this.pending?.immediate && isSameTarget(this.pending.target, target)) {
       return
     }
 
