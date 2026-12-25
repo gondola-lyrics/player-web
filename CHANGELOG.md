@@ -1,3 +1,12 @@
+## v0.3.1 (2026-12-26)
+
+### Fixes
+
+- **lyric-renderer:** preserve spring motion when target is unchanged ([6753db9](https://github.com/gondola-lyrics/player-web/commit/6753db9162f6133101b778076d829210a1ef12f0))
+- **lyric-renderer:** disable interaction on interlude lines ([af06553](https://github.com/gondola-lyrics/player-web/commit/af06553944dda1d12e29c55b36f83e8c88be2386))
+- **lyric-renderer:** disable interaction on faded inactive lines ([8d62237](https://github.com/gondola-lyrics/player-web/commit/8d62237b0eba690b8dba94cf2cc2a54342634e7a))
+- **lyric-renderer:** prevent pixel snapping in spring emphasis animations ([eea5da0](https://github.com/gondola-lyrics/player-web/commit/eea5da0fec30f3668976ce42f38780f3fb86b474))
+
 ## v0.3.0 (2026-12-24)
 
 ### Breaking Changes
