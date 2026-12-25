@@ -10,8 +10,7 @@
   }
 }
 
-.#{build-class-name('normal')},
-.#{build-class-name('interlude')} {
+.#{build-class-name('normal')} {
   // Extend feedback and hit testing together without changing text layout.
   &::before {
     content: '';
@@ -26,14 +25,12 @@
 }
 
 .#{build-class-name('root')}[line-interactive] {
-  .#{build-class-name('normal')}:not([inert]),
-  .#{build-class-name('interlude')} {
+  .#{build-class-name('normal')}:not([inert]) {
     cursor: pointer;
   }
 
   &[line-interaction-background] {
-    .#{build-class-name('normal')}:not([inert]),
-    .#{build-class-name('interlude')} {
+    .#{build-class-name('normal')}:not([inert]) {
       &::before {
         background-color: build-line-variable('line-interaction-background-color', currentColor);
 

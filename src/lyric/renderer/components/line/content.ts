@@ -170,8 +170,10 @@ export class LineContentElement {
       })
     }
 
-    this.element.addEventListener('click', this.handleClick)
-    this.element.addEventListener('contextmenu', this.handleContextMenu)
+    if (!this.interlude) {
+      this.element.addEventListener('click', this.handleClick)
+      this.element.addEventListener('contextmenu', this.handleContextMenu)
+    }
   }
 
   private syncState(timeChanged = false) {
@@ -443,8 +445,10 @@ export class LineContentElement {
   }
 
   dispose() {
-    this.element.removeEventListener('click', this.handleClick)
-    this.element.removeEventListener('contextmenu', this.handleContextMenu)
+    if (!this.interlude) {
+      this.element.removeEventListener('click', this.handleClick)
+      this.element.removeEventListener('contextmenu', this.handleContextMenu)
+    }
     this.words?.dispose()
     this.words = null
     this.interlude?.dispose()

@@ -22,11 +22,6 @@
   box-sizing: border-box;
   inline-size: fit-content;
   max-inline-size: 100%;
-
-  // Keep text rows selectable while excluding animated glyph overflow from hit testing.
-  > * > * {
-    pointer-events: none;
-  }
 }
 
 .#{build-class-name('normal')} {
@@ -37,6 +32,11 @@
   line-height: 1.35;
 
   @include apply-line-font('base');
+
+  // Keep text rows selectable while excluding animated glyph overflow from hit testing.
+  > * > * {
+    pointer-events: none;
+  }
 
   > .#{build-class-name('plain')} {
     min-width: 0;
@@ -85,8 +85,7 @@
   // Collapsed backgrounds keep their natural height without intercepting neighboring rows.
   pointer-events: none;
 
-  > .#{build-class-name('normal')}:not([inert]),
-  > .#{build-class-name('interlude')}[expanded] {
+  > .#{build-class-name('normal')}:not([inert]) {
     pointer-events: auto;
   }
 

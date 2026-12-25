@@ -67,7 +67,7 @@ export interface LineInteractionBackgroundConfig {
 
 /**
  * Controls each lyric source's content block, including its annotations.
- * Background sources and instrumental lines each use their own content block.
+ * Background sources use their own content block, while instrumental lines are non-interactive.
  */
 export interface LineInteractionConfig {
   /**
@@ -100,7 +100,7 @@ export interface LineInteractionConfig {
     enabled?: boolean
   }
   /**
-   * Controls native text selection across lyrics, annotations, and instrumental lines.
+   * Controls native text selection across lyrics and annotations.
    */
   selection?: {
     /**
@@ -112,7 +112,7 @@ export interface LineInteractionConfig {
     enabled?: boolean
   }
   /**
-   * Shared feedback appearance for main sources, background sources, and instrumental lines.
+   * Shared feedback appearance for main and background vocal sources.
    */
   background?: LineInteractionBackgroundConfig
 }
@@ -122,7 +122,7 @@ export interface LineInteractionConfig {
  */
 export interface RendererInteractionConfig {
   /**
-   * Applies to main sources, background sources, and instrumental lines.
+   * Applies to main and background vocal sources.
    */
   line?: LineInteractionConfig
 }

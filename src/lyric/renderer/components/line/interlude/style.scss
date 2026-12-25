@@ -12,10 +12,12 @@
   align-items: center;
   min-height: 1.35em;
   gap: $gap;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
 
   &:not([expanded]) {
     visibility: hidden;
-    pointer-events: none;
   }
 }
 
